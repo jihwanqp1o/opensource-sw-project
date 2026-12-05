@@ -9,7 +9,7 @@
 ```
 (플레이 모드) 오프닝 → 타이틀(큰 글씨가 써지는 연출, 목표와 진행도) → menu.mission_screen() 미션 안내
    ↓
-menu.stage_intro_screen(stage, 그림)  스테이지 시작 카드 (스테이지마다, LEVEL UP 뒤에도)
+menu.stage_intro_screen(stage, 그림)  스테이지 시작 카드 (스테이지마다, LEVEL UP 뒤에도). 끝나면 엔딩 로그(intro.ending_lines) → 결과 화면
    ↓
 listener.listen()            → 주문 key (예: "fireball") 또는 None  (--auto면 AutoPilot이 골라 줌)
    ↓
@@ -82,6 +82,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `monster.image_to_ascii(path, width=40)` | → `str` (여러 줄) | 이미지 → 아스키 아트 |
 | `spell_text.spell_banner(text)` | → `str` (여러 줄) | 영어 글자 → 큰 아스키 글씨 (한글 불가) |
 | `intro.boot_lines()` | → `list[(str, float)]` | 부팅 오프닝 (한 줄, 그 줄 뒤에 기다릴 초). 글자에 rich 색 표시 가능. 화면에 찍는 건 main.py |
+| `intro.ending_lines(won)` | → `list[(str, float)]` | 엔딩 로그. 이기면 몬스터 제거와 "키보드 응답 확인", 지면 커널 패닉. 결과 화면 앞에 나옴 |
 
 ## ui — 화면 (담당: 수빈)
 
@@ -162,7 +163,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `python -m battle.engine` | 턴별 전투 기록과 `[... 확인] ... 정상` 줄들이 출력되고 오류 없이 끝남 |
 | `python -m ascii_art.monster` | 슬라임 모양 아스키 아트 |
 | `python -m ascii_art.spell_text` | 큰 글씨 `FIREBALL` |
-| `python -m ascii_art.intro` | 부팅 오프닝이 한 줄씩 찍힘 |
+| `python -m ascii_art.intro` | 부팅 오프닝, 승리 엔딩, 패배 엔딩이 한 줄씩 찍힘 |
 | `python -m ui.screen` | 가짜 값으로 그린 전투 화면과 주문 8종·몬스터 공격 연출이 차례로 재생됨 |
 | `python -m ui.effects` | 연출마다 프레임 수와 중간 프레임, 마지막에 `[ OK ] 모든 연출 프레임 생성 정상` |
 | `python -m ui.menu` | 타이틀(등장 중·완성), 미션 안내, 스테이지 소개, 주문 목록, 결과(승리·패배), LEVEL UP 화면, TEST MODE 줄 |

@@ -90,7 +90,7 @@ pip install -r requirements.txt
 
 | 모드 | 명령 | 용도 | 화면 |
 |---|---|---|---|
-| 플레이 모드 | `python main.py` | 실제 플레이 (마이크) | 창 최대화 → 오프닝(아무 키나 누르면 건너뜀) → 타이틀 → 미션 안내 → (스테이지 소개 → 전투) x4 → 결과 화면 |
+| 플레이 모드 | `python main.py` | 실제 플레이 (마이크) | 창 최대화 → 오프닝(아무 키나 누르면 건너뜀) → 타이틀 → 미션 안내 → (스테이지 소개 → 전투) x4 → 엔딩 로그 → 결과 화면 |
 | 시연 모드 | `python main.py --demo` | **발표 시연** (마이크) | 플레이 모드와 같고, 몬스터 체력이 40%로 줄어 2분 안팎에 끝남. 타이틀 오른쪽 아래에 `DEMO` |
 | 자동 시연 | `python main.py --auto` | **시연 백업** (마이크 필요 없음) | 컴퓨터가 혼자 주문을 골라 외치며 한 판을 끝까지 플레이(주문 8종 연출을 거의 다 보여 줌). 몬스터 체력 30%로 2분 30초 안팎, 결과 화면 뒤 스스로 종료. `Ctrl+C`로 중단 |
 | 테스트 모드 | `python main.py --test` | 개발 중 확인 (키보드) | 메뉴 없이 바로 전투, 맨 위에 노란 `TEST MODE` 줄 |
@@ -133,7 +133,7 @@ pip install -r requirements.txt
 | `python -m battle.engine` | 턴별 전투 기록과 `[... 확인] ... 정상` 줄들 (assert 실패 없이 끝나면 정상) |
 | `python -m ascii_art.monster` | 슬라임 아스키 아트 |
 | `python -m ascii_art.spell_text` | 큰 글씨 `FIREBALL` |
-| `python -m ascii_art.intro` | 부팅 오프닝이 한 줄씩 찍힘 (약 9초) |
+| `python -m ascii_art.intro` | 부팅 오프닝, 승리 엔딩, 패배 엔딩이 한 줄씩 찍힘 (약 25초) |
 | `python -m ui.screen` | 가짜 값으로 그린 전투 화면, 이어서 주문 8종과 몬스터 공격 연출이 차례로 재생됨 |
 | `python -m ui.effects` | 연출마다 프레임 수와 중간 프레임, 마지막에 `[ OK ] 모든 연출 프레임 생성 정상` |
 | `python -m ui.menu` | 타이틀, 미션 안내, 스테이지 소개, 주문 목록, 결과, LEVEL UP 화면, TEST MODE 줄 |

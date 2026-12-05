@@ -36,7 +36,7 @@ def enable_ansi():
 enable_ansi()
 
 import config
-from ascii_art.intro import boot_lines
+from ascii_art.intro import boot_lines, ending_lines
 from ascii_art.monster import image_to_ascii
 from ascii_art.spell_text import spell_banner
 from battle.engine import (STAGES, apply_upgrade, get_reward_cards, level_up, monster_turn, new_battle,
@@ -130,9 +130,10 @@ def maximize_window():
         time.sleep(0.3)  # 창 크기가 바뀐 뒤에 화면 크기를 다시 읽게 기다린다
 
 
-def play_intro():
-    """부팅 오프닝을 한 줄씩 보여 준다. 아무 키나 누르면 건너뛴다. 자동 입력(파이프)일 때는 건너뛴다."""
-    if not sys.stdin.isatty():
+def play_intro(lines=None):
+    """부팅 오프닝(또는 받은 엔딩 로그)을 한 줄씩 보여 준다. 아무 키나 누르면 건너뛴다.
+    자동 입력(파이프)일 때나 연출을 끈 때(EFFECT_DELAY 0)는 건너뛴다."""
+    if not sys.stdin.isatty() or config.EFFECT_DELAY <= 0:
         return
     try:
         import msvcrt  # Windows에서 키 눌림 확인
@@ -140,7 +141,8 @@ def play_intro():
         msvcrt = None
 
     screen.console.clear()
-    for line, delay in boot_lines():
+    screen.console.print("")
+    for line, delay in lines or boot_lines():
         screen.console.print(line)
         end = time.monotonic() + delay
         while time.monotonic() < end:
@@ -379,6 +381,7 @@ def play_mode(listener, arts, input_mode, monster_hp_rate):
             won, stats = run_battle(listener, arts, input_mode, test_mode=False,
                                     monster_hp_rate=monster_hp_rate, intro_arts=intro_arts)
             sound.play("victory" if won else "defeat")
+            play_intro(ending_lines(won))
             show_page(menu.result_screen(won, stats), pilot, "q")
             if pilot:
                 time.sleep(config.EFFECT_DELAY * 2)  # 결과 화면을 조금 더 보여 주고 끝낸다
