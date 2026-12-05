@@ -1,4 +1,5 @@
 """주문 입력. 마이크(Vosk)와 키보드 두 방식이 같은 listen() 모양을 가진다."""
+from array import array
 import json
 import queue
 import time
@@ -38,6 +39,8 @@ class VoiceListener:
         # 마지막 listen()이 어떻게 입력받았는지: "voice" 또는 "keyboard"(비상 키보드 입력)
         self.last_source = "voice"
         self._typed = ""
+        # 지금 들어오는 소리 크기 (0~1). 화면의 마이크 막대용으로 on_status 쪽에서 읽는다
+        self.level = 0.0
 
     def listen(self, choices=None):
         """주문 key를 돌려준다. choices({말: key}, 예: 갈림길 방향)를 주면 그 말만 듣고 그 key를 돌려준다."""
@@ -55,9 +58,13 @@ class VoiceListener:
         self._typed = ""  # 비상 키보드 입력 중인 글자
 
         def callback(indata, frames, time_info, status):
-            audio.put(bytes(indata))
+            data = bytes(indata)
+            samples = array("h", data)
+            # 가장 큰 소리 기준. 말소리는 보통 0.1~0.4라 3배 해서 막대가 잘 차게 한다
+            self.level = min(1.0, max(map(abs, samples), default=0) / 32768 * 3)
+            audio.put(data)
 
-        with self._sd.RawInputStream(samplerate=self.samplerate, blocksize=8000, device=self.device,
+        with self._sd.RawInputStream(samplerate=self.samplerate, blocksize=4000, device=self.device,
                                      dtype="int16", channels=1, callback=callback):
             while True:
                 remaining = deadline - time.monotonic() if deadline else None

@@ -17,6 +17,13 @@ SUBTITLE = "터미널 속 마법사"
 TAGLINE = "키보드가 고장 난 낡은 터미널. 목소리로 명령을 외쳐 시스템을 복구하세요."
 GOAL = "오류 생물 4마리를 물리치고 /root 를 되찾아 시스템을 복구하라"
 GREEN = "bright_green"
+# 스테이지 소개 카드에 나오는 몬스터 대사 (docs/CONCEPT.md "몬스터 대사")
+MONSTER_LINES = {
+    1: "꾸르륵... 메모리를... 조금만... 더 줘...",
+    2: "키히히! 가끔 빗나가는 건 버그가 아니라 기능이라고!",
+    3: "kill 해도... 소용없다... 나는... 다시... 일어난다...",
+    4: "SYSTEM HALTED. 이 /root 는 이제 나의 둥지다.",
+}
 FRAME_WIDTH = 92
 
 
@@ -125,6 +132,7 @@ def stage_intro_screen(stage, art=""):
     appear = Text(justify="center")
     appear.append(name, style=f"bold {'bright_red' if boss else 'bright_white'}")
     appear.append(" 이(가) 나타났다!", style="white")
+    line = Text(f'"{MONSTER_LINES.get(stage, "")}"', style="italic bright_magenta", justify="center")
     trait = Text(justify="center")
     trait.append(" 특징 ", style="black on yellow")
     trait.append(f" {_trait(stage)}", style="yellow")
@@ -135,6 +143,7 @@ def stage_intro_screen(stage, art=""):
         Text(""),
         head,
         appear,
+        line,
         Align.center(Text(art.strip("\n"), style="bright_green", no_wrap=True)) if art else Text(""),
         trait,
     ), f"[bold {color}] STAGE {stage}/{len(STAGES)} | {STAGE_PATHS.get(stage, '')} [/]", border_style=color)
