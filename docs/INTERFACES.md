@@ -14,7 +14,7 @@ player_turn(state, key)      → 전투 기록 문장 (state가 바뀜, key가 N
 effects.spell_frames(key, 기록, 그림, 폭) → 프레임마다 screen.show_frame(... banner=, banner_style=, art_style=)
    ↓                            (EFFECT_DELAY가 0이면 연출 없이 screen.show(... banner=spell_banner(...)))
 (state.awaiting_upgrade가 True면) 상점 화면 → apply_upgrade(state, "1"~"7") → 다음 스테이지로
-                                → 던전 이동 뒤 "[ OK ] PERMISSION GRANTED: guest → user" 기록 (권한 상승 배너)
+                                → 던전 이동 뒤 "[ OK ] PERMISSION GRANTED: guest -> user" 기록 (권한 상승 배너)
    ↓
 던전 이동: 갈림길 화면 → listener.listen(방향 choices) → dungeon.move(방, 방향)
           회복 샘·보물 방이면 room_event(state, kind) → 방 화면, 다음 몬스터 방에 닿으면 처음으로
@@ -101,10 +101,11 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 `ui/screen.py`
 | 함수 | 인자 → 반환 | 설명 |
 |---|---|---|
-| `render(state, monster_art, banner=None, logs=(), hit=False, prompt="", banner_style=None, art_style=None, player_hit=False)` | → rich 렌더러블 | 화면 한 장 만들기. 뒤의 세 인자는 연출용 (주문 칸 색, 몬스터 그림 색, 플레이어 피격 표시) |
+| `render(state, monster_art, banner=None, logs=(), hit=False, prompt="", banner_style=None, art_style=None, player_hit=False)` | → rich 렌더러블 | 화면 한 장 만들기 (위 ENEMY, 가운데 MESSAGE, 아래 PLAYER와 COMMAND, 창 높이를 끝까지 씀). 뒤의 세 인자는 연출용 (메시지 창 색, 몬스터 그림 색, 플레이어 피격 표시) |
 | `show(...)` | 인자는 `render`와 같음 | 화면 지우고 그리기 |
 | `show_frame(...)` | 인자는 `render`와 같음 | 연출 프레임: 지우지 않고 덮어써서 깜빡임 줄이기 |
 | `privilege_name(stage)` | → `"guest"` / `"user"` / `"admin"` / `"root"` | 스테이지별 권한 등급 |
+| `monster_art_lines()` | → 줄 수 | 지금 창에서 몬스터 그림에 쓸 수 있는 줄 수. `main.py`가 그림 크기를 정할 때 씀 |
 
 `ui/effects.py` (주문·몬스터 연출. 화면을 그리지 않고 프레임 목록만 돌려줌)
 | 함수 | 인자 → 반환 | 설명 |

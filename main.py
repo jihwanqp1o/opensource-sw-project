@@ -108,13 +108,30 @@ def play_intro():
             time.sleep(0.05)
 
 
+def fit_monster_art(path):
+    """몬스터 그림을 적 칸 높이에 꽉 차게 만든다. 창이 크면 크게, 작으면 작게 (MONSTER_ART_WIDTH 폭이 기준)."""
+    base = config.MONSTER_ART_WIDTH
+    budget = screen.monster_art_lines()
+
+    def height(art):
+        return len(art.strip("\n").splitlines()) or 1
+
+    width = int(base * budget / height(image_to_ascii(path, base)))
+    width = max(20, min(width, screen.console.width - 8, 110))
+    art = image_to_ascii(path, width)
+    while width > 20 and height(art) > budget:  # 반올림으로 한 줄 넘치면 조금씩 줄인다
+        width -= 2
+        art = image_to_ascii(path, width)
+    return art
+
+
 def load_monster_arts():
     """스테이지별 몬스터 아스키 그림을 미리 만들어 둔다. 그림 파일이 없는 스테이지는 기본 그림을 쓴다."""
-    default = image_to_ascii(config.MONSTER_IMAGE, config.MONSTER_ART_WIDTH)
+    default = fit_monster_art(config.MONSTER_IMAGE)
     arts = {}
     for stage in STAGES:
         path = config.MONSTER_IMAGE_DIR / config.STAGE_MONSTER_IMAGES.get(stage, "")
-        arts[stage] = image_to_ascii(str(path), config.MONSTER_ART_WIDTH) if path.is_file() else default
+        arts[stage] = fit_monster_art(str(path)) if path.is_file() else default
     return arts
 
 
@@ -247,7 +264,7 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
             # 다음 몬스터 방까지 던전 이동 (갈림길에서 방향을 외친다)
             logs.extend(explore(listener, state, path, draw_page, room_arts))
             # 권한 상승 (docs/CONCEPT.md: 레벨업 = guest → user → admin → root). 다음 화면에 배너가 뜬다
-            logs.append(f"[ OK ] PERMISSION GRANTED: {before} → {screen.privilege_name(state.stage)}")
+            logs.append(f"[ OK ] PERMISSION GRANTED: {before} -> {screen.privilege_name(state.stage)}")
             continue
 
         # 3. 몬스터 반격

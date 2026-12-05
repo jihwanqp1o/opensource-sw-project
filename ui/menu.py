@@ -28,7 +28,7 @@ def _frame(content, title, border_style=GREEN, subtitle=None):
         title=title,
         subtitle=subtitle,
         border_style=border_style,
-        box=box.DOUBLE,
+        box=box.ASCII,  # 이중선·굵은 선 문자는 한국어 콘솔에서 두 칸으로 그려져 테두리가 어긋난다
         width=FRAME_WIDTH,
         padding=(1, 3),
     )
@@ -58,7 +58,7 @@ def spell_list_screen(spells):
         border_style="bright_cyan",
         header_style="bold bright_green",
         expand=True,
-        box=box.HEAVY,
+        box=box.ASCII,
         padding=(0, 1),
     )
     table.add_column("주문", style="bold bright_green", no_wrap=True)
@@ -184,7 +184,7 @@ def fork_screen(room, exits, path, art=""):
     tree = Text()
     for index, visited in enumerate(visited_rooms):
         if index:
-            tree.append("    " * (index - 1) + "└── ", style="dim green")
+            tree.append("    " * (index - 1) + "`-- ", style="dim green")
         current = index == len(visited_rooms) - 1
         marker = "[>]" if current else "[v]"
         style = "bold bright_green" if current else "bright_green"
@@ -194,7 +194,7 @@ def fork_screen(room, exits, path, art=""):
 
     for index, (direction, target) in enumerate(exits):
         is_last = index == len(exits) - 1
-        prefix = "└── " if is_last else "├── "
+        prefix = "`-- " if is_last else "|-- "
         tree.append("    " * len(visited_rooms) + prefix, style="dim green")
         tree.append(f"{direction.upper()} -> ", style="bold bright_cyan")
         tree.append(f"{target.name}\n", style="bright_green")

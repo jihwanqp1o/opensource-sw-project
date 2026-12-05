@@ -32,7 +32,7 @@
 - `world.dungeon`: `Room(key, kind, name, exits, stage)`, `ROOMS`, `START`, `KIND_LABELS`, `DIRECTION_PHRASES`, `get_room(key)`, `exits(key) -> [(방향, Room)]`, `move(key, 방향) -> key | None`. 화면 출력·전투 계산 없음
 - 몬스터 그림: 스테이지별 파일 이름은 `config.STAGE_MONSTER_IMAGES` (`assets/monsters/slime.png`, `goblin.png`, `zombie.png`, `dragon.png`). 파일만 넣으면 `main.py`가 연결하고, 없으면 슬라임 그림으로 대신 보여 준다
 - `ascii_art.monster.image_to_ascii(path, width=40) -> str`, `ascii_art.spell_text.spell_banner(text) -> str` (영어만), `ascii_art.intro.boot_lines() -> list[(str, float)]`
-- `ui.screen.render(state, monster_art, banner=None, logs=(), hit=False, prompt="", banner_style=None, art_style=None, player_hit=False)`, `ui.screen.show(...)`·`ui.screen.show_frame(...)` 같은 인자, `ui.screen.privilege_name(stage) -> "guest" | "user" | "admin" | "root"`
+- `ui.screen.render(state, monster_art, banner=None, logs=(), hit=False, prompt="", banner_style=None, art_style=None, player_hit=False)`, `ui.screen.show(...)`·`ui.screen.show_frame(...)` 같은 인자, `ui.screen.privilege_name(stage) -> "guest" | "user" | "admin" | "root"`, `ui.screen.monster_art_lines() -> 줄 수`. 화면 글자에 ■ █ ╔ ─ → · 같은 문자를 쓰지 않는다 (한국어 콘솔에서 두 칸으로 그려져 테두리가 밀림)
 - `ui.effects.spell_frames(spell_key, log, art, width) -> list[Frame]`, `ui.effects.monster_frames(log, art, width) -> list[Frame]`: 주문·몬스터 연출 프레임 (화면에 그리지 않음, 결과는 기록 문장에서 읽기만 함)
 - `ui.menu.fork_screen(room, exits, path, art="")`, `ui.menu.room_screen(room, log, art="")`: 던전 갈림길과 회복 샘·보물 방 화면
   - ui는 게임 로직을 계산하지 않는다
