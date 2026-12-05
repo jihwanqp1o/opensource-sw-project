@@ -55,17 +55,17 @@ jobs:
         env:
           INPUT_MODE: keyboard
         run: |
-          # 타이틀 → 주문 목록 → 전투 → 결과 → 타이틀 → 종료
-          # (h: 주문 목록, Enter: 돌아가기, Enter: 시작 / 전투 입력 / 결과에서 Enter, 타이틀에서 q)
-          { printf 'h\n\n\n'; cat .github/ci-input.txt; printf '\nq\n'; } | python main.py > play.log
+          # 타이틀 → 주문 목록 → 미션 안내 → 전투 → 결과 → 타이틀 → 종료
+          # (h: 주문 목록, Enter: 돌아가기, Enter: 시작, Enter: 출동 / 전투 입력 / 결과에서 Enter, 타이틀에서 q)
+          { printf 'h\n\n\n\n'; cat .github/ci-input.txt; printf '\nq\n'; } | python main.py > play.log
           grep -qE "도달 스테이지 +4/4" play.log
 
       - name: 게임 전체 실행 (시연 모드 --demo)
         env:
           INPUT_MODE: keyboard
         run: |
-          # 몬스터 체력이 줄어 4스테이지까지 가서 끝나야 한다 (갈림길 3번을 지나 /root 도착)
-          { printf '\n'; cat .github/ci-input.txt; printf 'q\n'; } | python main.py --demo > demo.log
+          # 몬스터 체력이 줄어 4스테이지까지 가서 끝나야 한다 (/root 도착)
+          { printf '\n\n'; cat .github/ci-input.txt; printf 'q\n'; } | python main.py --demo > demo.log
           grep -qE "도달 스테이지 +4/4" demo.log
           grep -q "cd /root" demo.log
 

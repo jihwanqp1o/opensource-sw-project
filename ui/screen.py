@@ -76,6 +76,26 @@ def room_path(stage):
     return STAGE_PATHS.get(stage, "~")
 
 
+def route_line(stage, cleared=0):
+    """게임 목표가 늘 보이게 하는 진행도 줄: [v] /home -> [>] /tmp -> [ ] /var/log -> [ ] /root (BOSS).
+    stage: 지금 싸우는 스테이지, cleared: 쓰러뜨린 수 (기본은 stage - 1)."""
+    cleared = cleared or stage - 1
+    line = Text(justify="center", no_wrap=True, overflow="crop")
+    line.append("GOAL ", style="bold bright_white")
+    for number, path in STAGE_PATHS.items():
+        if number > 1:
+            line.append("  ->  ", style="dim green")
+        if number <= cleared:
+            line.append(f"[v] {path}", style="green")
+        elif number == stage:
+            line.append(f"[>] {path}", style="black on bright_green")
+        else:
+            line.append(f"[ ] {path}", style="dim white")
+        if number == len(STAGE_PATHS):
+            line.append(" BOSS", style="bold bright_red" if number > cleared else "green")
+    return line
+
+
 def _split_prompt(prompt):
     """main.py가 준 안내를 (할 일, 덧붙일 안내 줄들)로 나눈다.
     첫 줄 "STAGE 1/4 | 주문을 외치세요: fireball / ..."에서 스테이지와 주문 목록은 다른 칸에 있으니 "주문을 외치세요"만 남긴다."""
@@ -213,7 +233,7 @@ def monster_art_lines():
     """몬스터 그림에 쓸 수 있는 줄 수 (주문 8개를 다 배워 명령 칸이 가장 클 때 기준). main.py가 그림 크기를 정할 때 쓴다."""
     bottom_height = 1 + len(SPELLS) + 1 + 2  # 할 일 + 주문 + 안내 한 줄 + 테두리
     enemy_height = console.height - (SPELL_LINES + 2) - bottom_height - 1
-    return max(4, enemy_height - 2 - 3)
+    return max(4, enemy_height - 2 - 4)  # 테두리 2, 진행도 1, 빈 줄 + HP + 배지 3
 
 
 def render(state, monster_art, banner=None, logs=(), hit=False, prompt="",
@@ -296,7 +316,7 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt="",
     # ---------- 위: 적 (남은 높이를 모두 쓴다) ----------
     # -1: 화면 맨 아래 마이크 상태 줄("듣는 중...") 자리. 없으면 창이 한 줄 밀려 맨 윗줄이 잘린다
     enemy_height = max(7, console.height - message_height - bottom_height - 1)
-    art_lines = max(1, enemy_height - 2 - 3)  # 테두리 2, 빈 줄 + HP + 배지 3
+    art_lines = max(1, enemy_height - 2 - 4)  # 테두리 2, 진행도 1, 빈 줄 + HP + 배지 3
     art = _compact_monster_art(monster_art, art_lines).splitlines()
     # 그림을 칸 가운데에 두고, HP와 배지는 늘 칸 맨 아래에 둔다 (위아래를 빈 줄로 채워 높이를 고정)
     pad = art_lines - len(art)
@@ -316,7 +336,8 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt="",
     hp_line = _gauge("HP", state.monster_hp, state.monster_max_hp, max(10, min(40, console.width // 3)))
     hp_line.justify = "center"
     enemy = Panel(
-        Group(art_text, Text(""), hp_line, _enemy_badges(state, stage)),
+        Group(route_line(stage, len(STAGES) if terminal_result == "SYSTEM RESTORED" else 0),
+              art_text, Text(""), hp_line, _enemy_badges(state, stage)),
         title=f"[bold bright_white] ENEMY | {state.monster_name} [/][bright_green] STAGE {stage}/{len(STAGES)} | TURN {state.turn} [/]",
         subtitle="[bold bright_red] HIT! [/]" if hit else f"[yellow] {TRAIT_HINTS.get(stage, '')} [/]",
         box=box.ASCII,

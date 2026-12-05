@@ -30,6 +30,9 @@ MONSTER_ART_WIDTH = int(os.environ.get("MONSTER_ART_WIDTH", "40"))
 # 연출 사이 대기 시간(초)
 EFFECT_DELAY = float(os.environ.get("EFFECT_DELAY", "1.2"))
 
+# 효과음 (Windows에서만 남, "0"이면 끔)
+SOUND = os.environ.get("SOUND", "1") != "0"
+
 # 사용할 마이크 번호 (python -m voice.recognizer --devices로 확인). 비우면 Windows 기본 마이크
 MIC_DEVICE = os.environ.get("MIC_DEVICE", "")
 MIC_DEVICE = int(MIC_DEVICE) if MIC_DEVICE.isdigit() else None
@@ -39,6 +42,9 @@ VOICE_TIMEOUT = float(os.environ.get("VOICE_TIMEOUT", "10"))
 
 # 시연용 빠른 모드(--demo)에서 몬스터 체력 배율. 0.4면 4연전이 2분 안팎에 끝난다
 DEMO_HP_RATE = float(os.environ.get("DEMO_HP_RATE", "0.4"))
+
+# 자동 시연(--auto)의 몬스터 체력 배율. 연출은 그대로 두고 턴 수만 줄여 2분 30초 안팎에 끝나게 한다
+AUTO_HP_RATE = float(os.environ.get("AUTO_HP_RATE", "0.3"))
 
 # 음성 오인식 필터: 주문 단어 신뢰도가 이 값보다 낮으면 버린다 (0이면 끔)
 VOICE_MIN_CONFIDENCE = float(os.environ.get("VOICE_MIN_CONFIDENCE", "0.4"))
