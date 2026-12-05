@@ -3,9 +3,11 @@ VOICE SHELL - 터미널 속 마법사
 키보드가 고장 난 낡은 터미널. 마이크에 영어 주문을 외쳐 오류 몬스터를 물리치고 시스템을 복구하세요.
 
 [실행]
-VoiceShell.bat을 더블클릭하면 됩니다. Python을 따로 설치할 필요가 없습니다.
-- VoiceShell-demo.bat은 발표 시연용 빠른 모드예요. 몬스터 체력이 줄어 2분 안팎에 끝납니다.
-- VoiceShell-auto.bat은 자동 시연이에요. 마이크 없이 컴퓨터가 혼자 주문을 외치며 한 판을 플레이합니다. (Ctrl+C로 중단)
+VoiceShell.exe를 더블클릭하면 됩니다. Python을 따로 설치할 필요가 없습니다.
+- VoiceShell.exe는 python.org의 서명된 공식 Python이라 스마트 앱 컨트롤이 켜진 PC에서도 실행됩니다.
+  (아이콘이 Python 모양이에요. 옆의 dll 파일과 python, game 폴더는 지우지 마세요.)
+- VoiceShell-demo.exe는 발표 시연용 빠른 모드예요. 몬스터 체력이 줄어 2분 안팎에 끝납니다.
+- VoiceShell-auto.exe는 자동 시연이에요. 마이크 없이 컴퓨터가 혼자 주문을 외치며 한 판을 플레이합니다. (Ctrl+C로 중단)
 - 창은 자동으로 최대화됩니다. 오프닝은 아무 키나 누르면 건너뜁니다.
 - 이 폴더 안의 python 폴더는 python.org에서 받은 공식 Python입니다. 지우면 실행되지 않습니다.
 

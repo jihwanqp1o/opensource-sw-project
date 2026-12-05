@@ -6,12 +6,12 @@ Python 설치 없이 실행할 수 있어요.
 
 | 파일 | 실행 방법 | |
 |---|---|---|
-| [**VoiceShell.zip 받기**](https://github.com/jihwanqp1o/opensource-sw-project/releases/latest/download/VoiceShell.zip) | 압축 풀기 → `VoiceShell.bat` 더블클릭 | 추천. 어느 Windows PC에서나 실행 |
+| [**VoiceShell.zip 받기**](https://github.com/jihwanqp1o/opensource-sw-project/releases/latest/download/VoiceShell.zip) | 압축 풀기 → `VoiceShell.exe` 더블클릭 | 추천. 스마트 앱 컨트롤이 켜진 PC에서도 실행 |
 | [VoiceShell.exe 받기](https://github.com/jihwanqp1o/opensource-sw-project/releases/latest/download/VoiceShell.exe) | 받아서 바로 더블클릭 | 빠른 실행용. 스마트 앱 컨트롤이 켜진 PC에서는 막힐 수 있음 |
 
 - "Windows의 PC 보호" 경고가 뜨면 "추가 정보" → "실행"을 누르세요.
 - exe가 "애플리케이션 제어 정책"으로 막히면 zip을 쓰세요. zip은 python.org의 서명된 공식 Python으로 실행해서 막히지 않아요.
-- zip 안에는 `VoiceShell-demo.bat`(발표용 빠른 모드)과 `VoiceShell-auto.bat`(마이크 없이 컴퓨터가 혼자 플레이하는 자동 시연)도 들어 있어요.
+- zip 안에는 `VoiceShell-demo.exe`(발표용 빠른 모드)과 `VoiceShell-auto.exe`(마이크 없이 컴퓨터가 혼자 플레이하는 자동 시연)도 들어 있어요.
 - 모든 버전은 [Releases](https://github.com/jihwanqp1o/opensource-sw-project/releases)에 있어요.
 
 ## 📌 과제 개요
