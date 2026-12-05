@@ -20,9 +20,13 @@
 6. **정해지지 않은 것은 임의로 정하지 않고 작업자에게 먼저 묻는다.** 지금까지 결정된 것:
    - 마이크 입력 라이브러리: sounddevice
    - 음성 인식 언어: 영어 (`vosk-model-small-en-us-0.15`, 인식 단어를 주문 목록으로 제한)
-   - 전투 로직 범위: 주문 8종(처음 4개 + 상점에서 배우는 ice, meteor, focus, drain), 마나, 4연전과 처치 후 LEVEL UP 화면(자동 최대치 증가·회복 + 보상 카드 3장 중 하나를 one/two/three로 고름), 인식 실패 시 턴 넘김. 갈림길 던전 탐험은 2026-12-06에 코드째 삭제
+   - 전투 로직 범위: 주문 8종(처음 4개 + LEVEL UP 카드로 배우는 ice, meteor, focus, drain), 마나, 4연전과 처치 후 LEVEL UP 화면(자동 최대치 증가·회복 + 보상 카드 3장 중 하나를 one/two/three로 고름), 인식 실패 시 턴 넘김. 갈림길 던전 탐험은 2026-12-06에 코드째 삭제
    - 주문 단어를 늘릴 때는 음성 모델 어휘에 있는지 확인하고, `python -m voice.experiment --wav-dir`로 정확도를 다시 잰다 (docs/experiments)
    - 게임 콘셉트: "터미널 속 마법사" (docs/CONCEPT.md). 새 이름과 문구는 이 문서의 이름 규칙을 따른다
+   - 게임 규칙(데미지, 체력, 마나 등)은 바꾸지 않고 숫자 배율과 화면만 다듬는다 (2026-12-06)
+   - 효과음: winsound로 코드에서 합성 (`ui/sound.py`). 소리 파일은 저장소에 넣지 않는다
+   - 자동 시연(`--auto`) 길이: 2~3분 (`AUTO_HP_RATE`로 맞춤)
+   - 몬스터 그림: CC0 픽셀 그림을 Pillow로 변환해 쓴다. 그림 파일은 jihwanqp1o가 직접 받아 오고, README의 출처 표에 적는다. 아스키 아트를 직접 그리거나 색 배경을 칠하는 방식은 쓰지 않는다
 7. **연결 규칙을 지킨다.** 모듈 간 함수 이름·인자·반환값은 [docs/INTERFACES.md](docs/INTERFACES.md)를 따른다. 바꿀 때는 이 문서와 [.github/copilot-instructions.md](.github/copilot-instructions.md)의 요약을 함께 고친다. 팀원은 VS Code Copilot을 쓰므로 팀원용 규칙은 copilot-instructions.md에 있다.
 8. **커밋 메시지는 접두사 규칙을 따른다.**
    - `feat`: 새 기능 / `fix`: 버그 수정 / `docs`: 문서 / `refactor`: 구조 변경
