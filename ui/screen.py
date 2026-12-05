@@ -12,13 +12,14 @@ from rich.text import Text
 from battle.engine import (DRAGON_RAGE_RATE, GOBLIN_MISS_EVERY, SLIME_REGEN, STAGES,
                            ZOMBIE_REVIVE_RATE)
 from battle.spells import SPELLS
+from ui.effects import SPELL_COLORS
 from world.dungeon import ROOMS
 
 console = Console(force_terminal=True, legacy_windows=False)
 
 
 def _get_hp_color(current, maximum):
-    """체력 비율에 따른 진행 바 색상을 돌려준다."""
+    """체력 비율에 따른 게이지 색상을 돌려준다."""
     if maximum <= 0:
         return "bright_red"
 
@@ -30,35 +31,28 @@ def _get_hp_color(current, maximum):
     return "yellow"
 
 
-def _hp_bar(label, hp, max_hp, color=None, width=14):
-    """자원 수치와 진행 바를 한 줄로 만든다."""
-    color = color or _get_hp_color(hp, max_hp)
-    total = max(max_hp, 1)
-    completed = max(0, min(hp, total))
-    displayed_max = max(max_hp, 0)
-    filled = round(width * completed / total)
-
-    row = Table.grid(padding=(0, 1))
-    row.add_column(no_wrap=True, overflow="crop")
-    row.add_column(no_wrap=True, overflow="crop")
-    row.add_column(justify="right", no_wrap=True, overflow="crop")
-    row.add_row(
-        Text(label, style=f"bold {color}"),
-        Text("■" * filled + "□" * (width - filled), style=color, no_wrap=True),
-        Text(f"{hp}/{displayed_max}", style=f"bold {color}"),
-    )
-    return row
+def _gauge(label, value, maximum, width, color=None):
+    """'HP [게이지] 80/100' 한 줄. 게이지는 색칠한 공백으로 그린다.
+    ■, █ 같은 문자는 한국어 콘솔 글꼴에서 두 칸으로 그려져 줄이 밀리기 때문이다."""
+    color = color or _get_hp_color(value, maximum)
+    total = max(maximum, 1)
+    filled = round(width * max(0, min(value, total)) / total)
+    line = Text(no_wrap=True, overflow="crop")
+    line.append(f"{label} ", style=f"bold {color}")
+    line.append(" " * filled, style=f"on {color}")
+    line.append(" " * (width - filled), style="on grey23")
+    line.append(f" {value}/{max(maximum, 0)}", style=f"bold {color}")
+    return line
 
 
-# 주문 큰 글씨(pyfiglet standard 글꼴)는 최대 6줄이다. 칸 높이를 고정해 화면이 들썩이지 않게 한다.
+# 메시지 창(주문 큰 글씨, 최근 기록) 줄 수. pyfiglet standard 글꼴이 최대 6줄이라 6으로 고정해 화면이 들썩이지 않게 한다.
 SPELL_LINES = 6
-LOG_LINES = 4
 # 몬스터 칸 아래에 보여 줄 특징 안내 (docs/CONCEPT.md, 수치는 battle.engine에서 가져온다)
 TRAIT_HINTS = {
-    1: f"메모리 누수: 몬스터 턴마다 체력 +{SLIME_REGEN}",
-    2: f"버그: {GOBLIN_MISS_EVERY}턴마다 공격이 빗나감",
-    3: f"좀비 프로세스: 쓰러지면 체력 {ZOMBIE_REVIVE_RATE:.0%}로 한 번 되살아남",
-    4: f"커널 패닉: 체력 {DRAGON_RAGE_RATE:.0%} 아래에서 폭주 (강화 공격만)",
+    1: f"특징 | 메모리 누수: 몬스터 턴마다 체력 +{SLIME_REGEN}",
+    2: f"특징 | 버그: {GOBLIN_MISS_EVERY}턴마다 공격이 빗나감",
+    3: f"특징 | 좀비 프로세스: 쓰러지면 체력 {ZOMBIE_REVIVE_RATE:.0%}로 한 번 되살아남",
+    4: f"특징 | 커널 패닉: 체력 {DRAGON_RAGE_RATE:.0%} 아래에서 폭주 (강화 공격만)",
 }
 
 
@@ -73,33 +67,6 @@ def privilege_name(level):
     return "root"
 
 
-def _action_width():
-    """ACTION 칸 안쪽 폭 (아래 줄을 기록 3 : ACTION 2로 나눈다)."""
-    return max(20, console.width * 2 // 5 - 4)
-
-
-def _mana_cost_text(state, width):
-    """배운 주문과 MP를 폭에 맞게 여러 줄로 나눈다. 지금 마나로 못 쓰는 주문은 흐린 빨강."""
-    known = getattr(state, "known_spells", list(SPELLS))
-    mp = getattr(state, "player_mp", None)
-    rows = []
-    row = Text()
-    for key in known:
-        cost = SPELLS[key].mana_cost
-        label = f"{key} {cost}"
-        if row and len(row) + 2 + len(label) > width:
-            rows.append(row)
-            row = Text()
-        if row:
-            row.append("  ")
-        affordable = mp is None or mp >= cost
-        row.append(key, style="bold bright_green" if affordable else "dim red")
-        row.append(f" {cost}", style="bright_cyan" if affordable else "dim red")
-    if row:
-        rows.append(row)
-    return rows
-
-
 def _room_path(stage):
     """스테이지의 몬스터 방 경로 (예: 3 → /var/log). 프롬프트에 현재 위치로 쓴다."""
     for room in ROOMS.values():
@@ -108,56 +75,46 @@ def _room_path(stage):
     return "~"
 
 
-def _action_lines(prompt, privilege, stage):
-    """main.py가 준 안내를 터미널 프롬프트 모양의 Text 줄들로 바꾼다.
-    첫 줄의 스테이지와 주문 목록은 다른 칸에 있으니 "주문을 외치세요"만 남기고, 둘째 줄부터(비상 입력 안내 등)는 그대로 둔다."""
+def _split_prompt(prompt):
+    """main.py가 준 안내를 (할 일, 덧붙일 안내 줄들)로 나눈다.
+    첫 줄 "STAGE 1/4 | 주문을 외치세요: fireball / ..."에서 스테이지와 주문 목록은 다른 칸에 있으니 "주문을 외치세요"만 남긴다."""
     lines = (prompt or "").split("\n")
     first = lines[0]
     if first.startswith("STAGE "):
         first = first.split(" | ", 1)[-1].split(":", 1)[0]
-    shell = f"{privilege}@voice-shell:{_room_path(stage)}$"
-    action = first or "주문을 외치세요"
-    head = [f"{shell} {action}"]
-    if Text(head[0]).cell_len > _action_width():
-        # 창이 좁으면 할 일("주문을 외치세요")이 잘리지 않게 두 줄로 나눈다
-        head = [shell, action]
-
-    def line(text, style):
-        return Text(text, style=style, justify="center", no_wrap=True, overflow="crop")
-
-    return [line(text, "bold bright_green") for text in head] + [line(text, "bright_cyan") for text in lines[1:]]
+    return first, [line for line in lines[1:] if line]
 
 
 def _enemy_badges(state, stage):
-    """적 상태를 한눈에: 얼음, 커널 패닉 폭주, 부활 여부, 다음 공격 세기 (값은 state와 STAGES에서 읽기만 한다)."""
-    badges = Text(no_wrap=True, overflow="crop")
+    """적 상태를 한눈에: 다음 공격 세기, 얼음, 커널 패닉 폭주, 부활 여부 (값은 state와 STAGES에서 읽기만 한다)."""
+    badges = Text(no_wrap=True, overflow="crop", justify="center")
 
     def add(label, style):
         if badges:
-            badges.append(" ")
+            badges.append("  ")
         badges.append(f" {label} ", style=style)
 
     frozen = getattr(state, "monster_frozen", False)
     raging = stage == 4 and 0 < state.monster_hp < state.monster_max_hp * DRAGON_RAGE_RATE
+    if state.monster_hp > 0 and stage in STAGES:
+        _, _, base_attack, empowered_attack = STAGES[stage]
+        if frozen:
+            add("다음 공격: 멈춤", "bold black on cyan")
+        elif getattr(state, "monster_is_empowered", False) or raging:
+            add(f"다음 공격: 강화 {empowered_attack} 데미지", "bold white on red")
+        else:
+            add(f"다음 공격: {base_attack} 데미지", "bold black on yellow")
     if frozen:
         add("FROZEN", "bold black on cyan")
     if raging:
         add("KERNEL PANIC", "bold white on red")
     if getattr(state, "monster_revived", False):
-        add("RESPAWNED", "bold black on yellow")
-    if state.monster_hp > 0 and stage in STAGES:
-        _, _, base_attack, empowered_attack = STAGES[stage]
-        if frozen:
-            add("다음 공격: 멈춤", "cyan")
-        elif getattr(state, "monster_is_empowered", False) or raging:
-            add(f"다음 공격: 강화 {empowered_attack}", "bold bright_red")
-        else:
-            add(f"다음 공격: {base_attack}", "yellow")
+        add("RESPAWNED", "bold black on bright_yellow")
     return badges
 
 
 def _bonus_text(state):
-    """상태에 전달된 강화 수치 중 0보다 큰 항목만 짧게 표시한다 (좁은 창에서도 잘리지 않게)."""
+    """상태에 전달된 강화 수치 중 0보다 큰 항목만 짧게 표시한다."""
     bonuses = []
     attack = getattr(state, "bonus_attack", 0)
     heal = getattr(state, "bonus_heal", 0)
@@ -177,15 +134,6 @@ def _ascii_banner(message):
     return f"{border}\n| {message} |\n{border}"
 
 
-def _art_line_budget(state, spell_height, action_lines):
-    """다른 패널 높이를 고려해 몬스터 그림에 쓸 줄 수를 정한다."""
-    status_lines = 3 + 2  # 상태 칸: 3줄 + 테두리
-    bottom_lines = max(LOG_LINES + 2, action_lines + 2)
-    # +1: 화면 아래 마이크 상태 줄("듣는 중...") 자리. 없으면 창이 한 줄 밀려 맨 윗줄이 잘린다
-    fixed = status_lines + spell_height + bottom_lines + 2 + 1
-    return max(1, console.height - fixed)
-
-
 def _compact_monster_art(monster_art, max_lines):
     """아트의 바깥 공백을 정리하고 표시 줄 수를 제한한다."""
     lines = monster_art.strip("\n").splitlines()
@@ -196,13 +144,84 @@ def _compact_monster_art(monster_art, max_lines):
     return "\n".join((*lines[:max_lines - 1], "..."))
 
 
+def _log_style(log_line):
+    if "[FAIL]" in log_line or "마나가 부족하다" in log_line:
+        return "bold bright_red"
+    if "[WARN]" in log_line:
+        return "bold yellow"
+    if "[ OK ]" in log_line:
+        return "bold bright_green"
+    return "bright_green"
+
+
+def _command_rows(state, action, hints, busy):
+    """명령 칸: 지금 할 일, 그리고 배운 주문마다 (이름, MP, 효과). 마나가 모자란 주문은 흐린 빨강으로."""
+    stage = getattr(state, "stage", 1)
+    known = getattr(state, "known_spells", list(SPELLS))
+    mp = getattr(state, "player_mp", None)
+
+    head = Text(no_wrap=True, overflow="crop")
+    head.append(f"{privilege_name(stage)}@voice-shell:{_room_path(stage)}$ ", style="green")
+    head.append("주문 실행 중..." if busy else (action or "주문을 외치세요"), style="bold bright_white")
+
+    # 이름과 MP는 늘 다 보이게 최소 폭을 주고, 창이 좁으면 효과 설명만 잘린다
+    table = Table.grid(padding=(0, 2), expand=True)
+    table.add_column(no_wrap=True, min_width=11)
+    table.add_column(justify="right", no_wrap=True, min_width=5)
+    table.add_column(no_wrap=True, overflow="crop", ratio=1)
+    for key in known:
+        spell = SPELLS[key]
+        affordable = mp is None or mp >= spell.mana_cost
+        effect = spell.desc.split(": ", 1)[-1]
+        if affordable:
+            table.add_row(Text(f"> {key}", style=f"bold {SPELL_COLORS.get(key, 'bright_green')}"),
+                          Text(f"MP {spell.mana_cost}", style="bright_cyan"),
+                          Text(effect, style="white"))
+        else:
+            table.add_row(Text(f"  {key}", style="dim red"), Text(f"MP {spell.mana_cost}", style="dim red"),
+                          Text(f"{effect} (MP 부족)", style="dim red"))
+    extra = [Text(line, style="bright_cyan", no_wrap=True, overflow="crop") for line in hints]
+    return [head, table, *extra], 1 + len(known) + len(extra)
+
+
+def _player_rows(state, width, bar_width):
+    """내 상태 칸: 이름과 권한, HP, MP, 방화벽과 강화 수치."""
+    stage = getattr(state, "stage", 1)
+    name = Text(no_wrap=True, overflow="crop")
+    name.append("마법사 ", style="bold bright_white")
+    name.append(f" {privilege_name(stage)} ", style="bold black on bright_green")
+    rows = [name,
+            _gauge("HP", state.player_hp, state.player_max_hp, bar_width)]
+    player_mp = getattr(state, "player_mp", None)
+    player_max_mp = getattr(state, "player_max_mp", None)
+    if player_mp is not None and player_max_mp is not None:
+        rows.append(_gauge("MP", player_mp, player_max_mp, bar_width, color="bright_blue"))
+    extra = Text(no_wrap=True, overflow="crop")
+    if state.shield:
+        extra.append(" SHIELD ", style="bold black on bright_cyan")
+        extra.append(" 다음 공격을 막음  ", style="bright_cyan")
+    bonuses = _bonus_text(state)
+    if bonuses:
+        extra.append(" ".join(bonuses), style="green")
+    if extra:
+        rows.append(extra)
+    return rows
+
+
+def monster_art_lines():
+    """몬스터 그림에 쓸 수 있는 줄 수 (주문 8개를 다 배워 명령 칸이 가장 클 때 기준). main.py가 그림 크기를 정할 때 쓴다."""
+    bottom_height = 1 + len(SPELLS) + 1 + 2  # 할 일 + 주문 + 안내 한 줄 + 테두리
+    enemy_height = console.height - (SPELL_LINES + 2) - bottom_height - 1
+    return max(4, enemy_height - 2 - 3)
+
+
 def render(state, monster_art, banner=None, logs=(), hit=False, prompt="",
            banner_style=None, art_style=None, player_hit=False):
-    """전투 상태를 Rich 렌더러블로 만든다.
-    banner_style, art_style, player_hit는 연출(ui.effects)용: 주문 칸 색, 몬스터 그림 색, 플레이어 피격 표시."""
+    """전투 화면을 Rich 렌더러블로 만든다. JRPG 전투 화면처럼 위는 적, 가운데는 메시지 창, 아래는 내 상태와 명령.
+    창 높이를 끝까지 쓰고(맨 아래 한 줄은 마이크 상태 줄), 칸 높이는 고정이라 연출 중에 화면이 들썩이지 않는다.
+    banner_style, art_style, player_hit는 연출(ui.effects)용: 메시지 창 색, 몬스터 그림 색, 플레이어 피격 표시."""
     logs = list(logs)
     stage = getattr(state, "stage", 1)
-    privilege = privilege_name(stage)
     terminal_result = None
     if state.player_hp <= 0:
         terminal_result = "SEGMENTATION FAULT"
@@ -223,118 +242,78 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt="",
         banner_text = banner
         banner_style = banner_style or ("bold bright_red" if hit else "bold bright_green")
 
-    cost_rows = _mana_cost_text(state, _action_width())
-    action_lines = _action_lines(prompt, privilege, stage)
-    spell_height = SPELL_LINES + 2 if banner_text else 3
-    monster_art = _compact_monster_art(
-        monster_art,
-        _art_line_budget(state, spell_height, len(cost_rows) + len(action_lines)),
-    )
-    monster = Panel(
-        Text(monster_art, style=art_style or ("bold bright_red" if hit else "bright_green"),
-             justify="center", no_wrap=True, overflow="crop"),
-        title=f"[bold bright_green] {state.monster_name} [/]",
-        subtitle="[bold bright_red]HIT![/]" if hit else f"[dim] {TRAIT_HINTS.get(stage, 'ENEMY')} [/]",
-        box=box.ASCII,
-        border_style="bright_red" if hit else "bright_green",
-        padding=(0, 1),
-    )
-
-    # 상태 칸: 왼쪽은 나(YOU), 오른쪽은 적(ENEMY). 높이는 늘 3줄 (STATUS_LINES)
-    bar_width = max(8, console.width // 2 - 24)
-    you = Table.grid(padding=(0, 1))
-    you.add_column(no_wrap=True, overflow="crop")
-    head = Text.assemble(("YOU ", "bold white"), (f" {privilege} ", "bold black on bright_green"))
-    if state.shield:
-        head.append("  ")
-        head.append(" SHIELD ", style="bold black on bright_cyan")
-    bonuses = _bonus_text(state)
-    if bonuses:
-        head.append("  " + " ".join(bonuses), style="green")
-    you.add_row(head)
-    you.add_row(_hp_bar("HP ", state.player_hp, state.player_max_hp, width=bar_width))
-    player_mp = getattr(state, "player_mp", None)
-    player_max_mp = getattr(state, "player_max_mp", None)
-    if player_mp is not None and player_max_mp is not None:
-        you.add_row(_hp_bar("MEM", player_mp, player_max_mp, color="bright_blue", width=bar_width))
-    else:
-        you.add_row(Text(""))
-
-    enemy = Table.grid(padding=(0, 1))
-    enemy.add_column(no_wrap=True, overflow="crop")
-    enemy.add_row(Text.assemble(("ENEMY ", "bold white"),
-                                (f"STAGE {stage}/{len(STAGES)}  TURN {state.turn}", "bright_green")))
-    enemy.add_row(_hp_bar("HP ", state.monster_hp, state.monster_max_hp, width=bar_width))
-    enemy.add_row(_enemy_badges(state, stage))
-
-    status_grid = Table.grid(expand=True, padding=(0, 2))
-    status_grid.add_column(ratio=1, overflow="crop")
-    status_grid.add_column(ratio=1, overflow="crop")
-    status_grid.add_row(you, enemy)
-    status = Panel(
-        status_grid,
-        title="[bold bright_red] PLAYER HIT [/]" if player_hit else "[bold bright_green] BATTLE STATUS [/]",
+    # ---------- 아래: 내 상태(왼쪽) + 명령(오른쪽) ----------
+    action, hints = _split_prompt(prompt)
+    command_items, command_lines = _command_rows(state, action, hints, busy=bool(banner) and not prompt)
+    left_width = max(24, console.width * 2 // 5)
+    bar_width = max(6, left_width - 18)  # 테두리·여백 4 + "HP " 3 + " 100/100" 8 + 여유 3
+    player_items = _player_rows(state, left_width, bar_width)
+    bottom_height = max(command_lines, len(player_items), 4) + 2
+    player = Panel(
+        Group(*player_items),
+        title="[bold bright_red] PLAYER | 공격 받음! [/]" if player_hit else "[bold bright_green] PLAYER [/]",
         box=box.ASCII,
         border_style="bright_red" if player_hit else "bright_green",
+        height=bottom_height,
         padding=(0, 1),
     )
+    command = Panel(
+        Group(*command_items),
+        title="[bold bright_green] COMMAND | 쓸 수 있는 주문 [/]",
+        box=box.ASCII,
+        border_style="bright_green",
+        height=bottom_height,
+        padding=(0, 1),
+    )
+    bottom = Table.grid(expand=True, padding=(0, 1))
+    bottom.add_column(width=left_width - 1)
+    bottom.add_column(ratio=1)
+    bottom.add_row(player, command)
 
-    # 큰 글씨는 여러 줄 그대로 보여 주고, 창이 좁으면 줄마다 오른쪽만 자른다
-    spell_text = Text(banner_text or "주문을 기다리는 중...", justify="center",
-                      no_wrap=True, overflow="crop")
+    # ---------- 가운데: 메시지 창 (주문 큰 글씨, 아니면 최근 기록) ----------
+    message_height = SPELL_LINES + 2
     if banner_text:
-        spell_text.stylize(banner_style)
+        # 큰 글씨는 여러 줄 그대로 보여 주고, 창이 좁으면 줄마다 오른쪽만 자른다
+        message_body = Text(banner_text, justify="center", no_wrap=True, overflow="crop", style=banner_style)
     else:
-        spell_text.stylize("bright_green")
-    spell = Panel(
-        spell_text,
-        title="[bold bright_green] SPELL | COMMAND [/]",
+        message_body = Text(no_wrap=True, overflow="crop")
+        recent = logs[-SPELL_LINES:] or [f"{state.monster_name}이(가) 나타났다! 아래 주문 중 하나를 외치세요."]
+        for index, log_line in enumerate(recent):
+            if index:
+                message_body.append("\n")
+            message_body.append(log_line, style=_log_style(log_line))
+    message = Panel(
+        message_body,
+        title="[bold bright_green] MESSAGE [/]",
         box=box.ASCII,
         border_style="bright_red" if hit or state.player_hp <= 0 else "bright_green",
-        height=spell_height,
+        height=message_height,
         padding=(0, 1),
     )
 
-    recent_logs = logs[-LOG_LINES:]
-    log_content = Text(no_wrap=True, overflow="crop")
-    if recent_logs:
-        for index, log_line in enumerate(recent_logs):
-            if index:
-                log_content.append("\n")
-            if "[FAIL]" in log_line or "마나가 부족하다" in log_line:
-                style = "bold bright_red"
-            elif "[WARN]" in log_line:
-                style = "bold yellow"
-            elif "[ OK ]" in log_line:
-                style = "bold bright_green"
-            else:
-                style = "bright_green"
-            log_content.append(log_line, style=style)
-    else:
-        log_content.append("전투 기록이 없습니다.", style="bright_green")
-    prompt_lines = action_lines + list(cost_rows)
-    log = Panel(
-        log_content,
-        title="[bold bright_green] BATTLE LOG | RECENT [/]",
+    # ---------- 위: 적 (남은 높이를 모두 쓴다) ----------
+    # -1: 화면 맨 아래 마이크 상태 줄("듣는 중...") 자리. 없으면 창이 한 줄 밀려 맨 윗줄이 잘린다
+    enemy_height = max(7, console.height - message_height - bottom_height - 1)
+    art_lines = max(1, enemy_height - 2 - 3)  # 테두리 2, 빈 줄 + HP + 배지 3
+    art = _compact_monster_art(monster_art, art_lines).splitlines()
+    # 그림을 칸 가운데에 두고, HP와 배지는 늘 칸 맨 아래에 둔다 (위아래를 빈 줄로 채워 높이를 고정)
+    pad = art_lines - len(art)
+    art = [""] * (pad // 2) + art + [""] * (pad - pad // 2)
+    art_text = Text("\n".join(art), style=art_style or ("bold bright_red" if hit else "bright_green"),
+                    justify="center", no_wrap=True, overflow="crop")
+    hp_line = _gauge("HP", state.monster_hp, state.monster_max_hp, max(10, min(40, console.width // 3)))
+    hp_line.justify = "center"
+    enemy = Panel(
+        Group(art_text, Text(""), hp_line, _enemy_badges(state, stage)),
+        title=f"[bold bright_white] ENEMY | {state.monster_name} [/][bright_green] STAGE {stage}/{len(STAGES)} | TURN {state.turn} [/]",
+        subtitle="[bold bright_red] HIT! [/]" if hit else f"[yellow] {TRAIT_HINTS.get(stage, '')} [/]",
         box=box.ASCII,
-        border_style="bright_green",
-        height=max(LOG_LINES, len(prompt_lines)) + 2,  # ACTION 칸과 높이를 맞춘다
-        padding=(0, 1),
-    )
-    prompt_panel = Panel(
-        Group(*prompt_lines),
-        title="[bold bright_green] ACTION [/]",
-        box=box.ASCII,
-        border_style="bright_green",
+        border_style="bright_red" if hit else "bright_green",
+        height=enemy_height,
         padding=(0, 1),
     )
 
-    bottom = Table.grid(expand=True, padding=(0, 1))
-    bottom.add_column(ratio=3, overflow="crop")
-    bottom.add_column(ratio=2, overflow="crop")
-    bottom.add_row(log, prompt_panel)
-
-    return Group(monster, status, spell, bottom)
+    return Group(enemy, message, bottom)
 
 
 def show(*args, **kwargs):
@@ -382,4 +361,4 @@ if __name__ == "__main__":
                        art_style=frame.art_style, hit=frame.hit, player_hit=frame.player_hit,
                        logs=test_logs, prompt="주문 발동!")
             time.sleep(delay * frame.hold)
-    show(test_state, test_art, logs=["[ OK ] PERMISSION GRANTED: guest → user"], prompt="")
+    show(test_state, test_art, logs=["[ OK ] PERMISSION GRANTED: guest -> user"], prompt="")
