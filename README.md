@@ -137,7 +137,6 @@ pip install -r requirements.txt
 | `python -m ui.screen` | 가짜 값으로 그린 전투 화면, 이어서 주문 8종과 몬스터 공격 연출이 차례로 재생됨 |
 | `python -m ui.effects` | 연출마다 프레임 수와 중간 프레임, 마지막에 `[ OK ] 모든 연출 프레임 생성 정상` |
 | `python -m ui.menu` | 타이틀, 주문 목록, 결과, LEVEL UP 화면, TEST MODE 줄 |
-| `python -m world.dungeon` | 던전 방 목록과 갈 수 있는 길 8가지, 마지막에 `모두 4스테이지 순서대로 보스 방에서 끝남` |
 | `python -m voice.autopilot` | 화면 없이 자동 시연 두 판(전체 체력, 빠른 모드)의 전투 기록, 마지막에 `[ OK ] 자동 시연 정상` |
 | `python -m voice.recognizer` | "fireball"이라고 말하면 `인식 결과: fireball` |
 | `python -m voice.recognizer --devices` | 마이크 번호 목록 (`*`가 기본 마이크) |
@@ -169,9 +168,7 @@ opensource-sw-project/
 │   └── experiment.py        # 음성 인식 정확도 실험 (지환)
 ├── battle/
 │   ├── spells.py            # 주문 목록 (석현)
-│   └── engine.py            # 체력, 데미지, 턴 진행, 승부 판정, 던전 방 효과 (석현)
-├── world/
-│   └── dungeon.py           # 던전 지도: 방과 갈림길 연결 (지환)
+│   └── engine.py            # 체력, 데미지, 턴 진행, 승부 판정, LEVEL UP 보상 (석현)
 ├── ascii_art/
 │   ├── monster.py           # 몬스터 이미지 → 아스키 아트 (태웅)
 │   └── spell_text.py        # 주문 이름 큰 글씨 (태웅)
@@ -180,7 +177,6 @@ opensource-sw-project/
 │   ├── effects.py           # 주문 8종·몬스터 공격의 고유 연출 프레임 (지환)
 │   └── menu.py              # 타이틀, 주문 목록, 결과, LEVEL UP 화면, TEST MODE 줄 (수빈)
 ├── assets/monsters/         # 몬스터 이미지 (스테이지별: slime, goblin, zombie, dragon.png. 없으면 slime으로 대신)
-├── assets/rooms/            # 던전 방 그림 (fork, spring, treasure.png. 없으면 글자만)
 ├── models/                  # Vosk 모델 (저장소에 올리지 않음)
 ├── docs/
 │   ├── INTERFACES.md        # 연결 규칙
@@ -317,9 +313,6 @@ python packaging/build.py
 | `assets/monsters/goblin.png` | 팀 자체 제작 (Pillow) | MIT (이 프로젝트) |
 | `assets/monsters/zombie.png` | 팀 자체 제작 (Pillow) | MIT (이 프로젝트) |
 | `assets/monsters/dragon.png` | 팀 자체 제작 (Pillow) | MIT (이 프로젝트) |
-| `assets/rooms/fork.png` | 팀 자체 제작 (Pillow로 그린 갈림길 아이콘) | MIT (이 프로젝트) |
-| `assets/rooms/spring.png` | 팀 자체 제작 (Pillow로 그린 회복 샘 아이콘) | MIT (이 프로젝트) |
-| `assets/rooms/treasure.png` | 팀 자체 제작 (Pillow로 그린 `.patch` 패치 파일 아이콘) | MIT (이 프로젝트) |
 
 새 이미지나 리소스를 추가할 때는 직접 만들었거나 사용이 허용된 라이선스(CC0 등)인지 확인하고, 이 표에 출처를 함께 적습니다.
 

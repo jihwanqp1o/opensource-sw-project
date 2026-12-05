@@ -14,7 +14,6 @@ from battle.engine import (DRAGON_RAGE_RATE, GOBLIN_MISS_EVERY, SLIME_REGEN, STA
 from ascii_art.spell_text import spell_banner
 from battle.spells import SPELLS
 from ui.effects import SPELL_COLORS
-from world.dungeon import ROOMS
 
 console = Console(force_terminal=True, legacy_windows=False)
 
@@ -68,12 +67,13 @@ def privilege_name(level):
     return "root"
 
 
+# 스테이지별 몬스터가 있는 경로 (세계관: 던전은 디렉터리 트리, docs/CONCEPT.md)
+STAGE_PATHS = {1: "/home", 2: "/tmp", 3: "/var/log", 4: "/root"}
+
+
 def room_path(stage):
     """스테이지의 몬스터 방 경로 (예: 3 → /var/log). 프롬프트에 현재 위치로 쓴다."""
-    for room in ROOMS.values():
-        if room.stage == stage:
-            return room.name
-    return "~"
+    return STAGE_PATHS.get(stage, "~")
 
 
 def _split_prompt(prompt):
