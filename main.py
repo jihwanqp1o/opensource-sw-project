@@ -17,6 +17,23 @@ from rich.control import Control
 for _stream in (sys.stdout, sys.stderr):
     _stream.reconfigure(encoding="utf-8", errors="replace")
 
+
+def enable_ansi():
+    """Windows 콘솔이 색 코드(ANSI)를 해석하게 켠다.
+    exe를 더블클릭해 열린 기본 콘솔 창은 이 설정이 꺼져 있어, 색과 게이지 대신 [1m 같은 글자가 그대로 찍힌다."""
+    if os.name != "nt":
+        return
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.GetStdHandle(-11)  # -11 = 표준 출력
+    mode = ctypes.c_uint32()
+    if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):  # 파일·파이프로 보낼 때는 콘솔이 아니라 건너뛴다
+        kernel32.SetConsoleMode(handle, mode.value | 0x0004)  # 0x0004 = ENABLE_VIRTUAL_TERMINAL_PROCESSING
+
+
+enable_ansi()
+
 import config
 from ascii_art.intro import boot_lines
 from ascii_art.monster import image_to_ascii
