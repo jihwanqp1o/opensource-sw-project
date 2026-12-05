@@ -68,7 +68,7 @@ def privilege_name(level):
     return "root"
 
 
-def _room_path(stage):
+def room_path(stage):
     """스테이지의 몬스터 방 경로 (예: 3 → /var/log). 프롬프트에 현재 위치로 쓴다."""
     for room in ROOMS.values():
         if room.stage == stage:
@@ -162,7 +162,7 @@ def _command_rows(state, action, hints, busy):
     mp = getattr(state, "player_mp", None)
 
     head = Text(no_wrap=True, overflow="crop")
-    head.append(f"{privilege_name(stage)}@voice-shell:{_room_path(stage)}$ ", style="green")
+    head.append(f"{privilege_name(stage)}@voice-shell:{room_path(stage)}$ ", style="green")
     head.append("주문 실행 중..." if busy else (action or "주문을 외치세요"), style="bold bright_white")
 
     # 이름과 MP는 늘 다 보이게 최소 폭을 주고, 창이 좁으면 효과 설명만 잘린다

@@ -144,7 +144,7 @@ class KeyboardListener:
         self.phrases = _phrase_table(spells)
 
     def listen(self, choices=None):
-        text = input("방향 입력> " if choices else "주문 입력> ").strip().lower()
+        text = input("선택 입력> " if choices else "주문 입력> ").strip().lower()
         return (choices or self.phrases).get(text)
 
 
