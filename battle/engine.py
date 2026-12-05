@@ -214,18 +214,26 @@ def monster_turn(state: BattleState) -> str:
 
 def room_event(state: BattleState, kind: str) -> str:
     """던전에서 전투가 아닌 방에 들어갔을 때의 효과. 상태를 바꾸고 기록 문장을 돌려준다.
-    kind: "spring"(회복 샘 = 백업 파일) / "treasure"(보물 = 패치 파일)
-    지금 수치와 보상은 뼈대용 임시 값이다. 회복량과 보물 종류는 #39에서 정한다."""
+    kind: "spring"(백업 파일) / "treasure"(패치 파일)."""
     if kind == "spring":
-        hp = min(state.player_max_hp - state.player_hp, 20)
-        mp = min(state.player_max_mp - state.player_mp, 20)
+        # 최대치를 넘지 않게, 실제로 오른 만큼만 기록한다
+        hp = min(40, state.player_max_hp - state.player_hp)
+        mp = min(30, state.player_max_mp - state.player_mp)
         state.player_hp += hp
         state.player_mp += mp
-        return f"[ OK ] 백업 파일 복원: 체력 +{hp}, 마나 +{mp}"
+        return (
+            f"[ OK ] 백업 파일 복원: 체력 +{hp}, 마나 +{mp} 복구 완료 "
+            f"(현재 HP: {state.player_hp}/{state.player_max_hp}, "
+            f"MP: {state.player_mp}/{state.player_max_mp})"
+        )
     if kind == "treasure":
-        state.player_max_mp += 10
-        state.player_mp += 10
-        return "[ OK ] 패치 파일 적용: 최대 마나 +10"
+        state.bonus_attack += 10
+        state.player_max_mp += 15
+        state.player_mp += 15
+        previous_crit = state.bonus_crit
+        state.bonus_crit = min(1.0, state.bonus_crit + 0.10)
+        crit_gain = round((state.bonus_crit - previous_crit) * 100)
+        return f"[ OK ] 패치 파일 적용: 주문 위력 +10, 최대 마나 +15, 치명타율 +{crit_gain}% 강화 완료"
     raise ValueError(f"효과가 없는 방 종류: {kind}")
 
 
@@ -388,11 +396,38 @@ if __name__ == "__main__":
     assert "45 데미지" in meteor_log and shop.player_mp == 0
     print("[주문 상점 확인] ice, meteor, focus, drain 설치와 효과 정상")
 
-    # 던전 방 효과 (임시 값, #39에서 정함)
+    # 던전 방 효과
     room = new_battle()
-    room.player_hp, room.player_mp = 90, 45
-    print("[회복 샘]", room_event(room, "spring"))
-    assert room.player_hp == 100 and room.player_mp == 50  # 최대치를 넘지 않음
-    print("[보물]", room_event(room, "treasure"))
-    assert room.player_max_mp == 60 and room.player_mp == 60
-    print("[던전 방 확인] 회복 샘과 보물 효과 정상")
+    room.player_hp, room.player_mp = 50, 10
+    spring_log = room_event(room, "spring")
+    print("[백업 파일]", spring_log)
+    assert room.player_hp == 90 and room.player_mp == 40
+    assert spring_log == (
+        "[ OK ] 백업 파일 복원: 체력 +40, 마나 +30 복구 완료 "
+        "(현재 HP: 90/100, MP: 40/50)"
+    )
+
+    capped_spring_state = new_battle()
+    capped_spring_state.player_hp, capped_spring_state.player_mp = 90, 45
+    capped_spring_log = room_event(capped_spring_state, "spring")
+    print("[백업 파일 상한 확인]", capped_spring_log)
+    assert capped_spring_state.player_hp == 100 and capped_spring_state.player_mp == 50
+    assert "체력 +10, 마나 +5" in capped_spring_log  # 실제로 오른 만큼만 표시
+
+    patch_state = new_battle()
+    patch_state.player_mp = 20
+    patch_log = room_event(patch_state, "treasure")
+    print("[패치 파일]", patch_log)
+    assert patch_state.bonus_attack == 10
+    assert patch_state.player_max_mp == 65 and patch_state.player_mp == 35
+    assert patch_state.bonus_crit == 0.1
+    assert patch_log == (
+        "[ OK ] 패치 파일 적용: 주문 위력 +10, 최대 마나 +15, "
+        "치명타율 +10% 강화 완료"
+    )
+
+    capped_patch_state = new_battle()
+    capped_patch_state.bonus_crit = 0.95
+    room_event(capped_patch_state, "treasure")
+    assert capped_patch_state.bonus_crit == 1.0
+    print("[던전 방 확인] 백업 파일 회복량 clamp, 패치 파일 영구 강화 및 치명타 상한 정상")

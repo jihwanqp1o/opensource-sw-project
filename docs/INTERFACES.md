@@ -44,7 +44,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `apply_upgrade(state, choice)` | → `str` | 스탯 강화 또는 주문 설치(번호나 주문 이름) 후 다음 스테이지로. 없는 선택·이미 배운 주문이면 `ValueError` |
 | `get_upgrade_prompt()` | → `str` | 스탯 강화 선택지 문장 (예전 방식, 주문까지 보려면 `get_shop_options`) |
 | `winner(state)` | → `"player"` / `"monster"` / `None` | 승부 판정. 상태를 바꾸지 않음. 마지막 스테이지를 깨야 `"player"` |
-| `room_event(state, kind)` | → `str` | 던전의 전투가 아닌 방 효과. `kind`는 `"spring"`(회복 샘) / `"treasure"`(보물). 상태를 바꾸고 기록 문장 반환. 지금 수치는 임시 값 (#39) |
+| `room_event(state, kind)` | → `str` | 던전의 전투가 아닌 방 효과. `kind`는 `"spring"`(회복 샘) / `"treasure"`(보물). 상태를 바꾸고 기록 문장 반환. 회복 샘: 체력 +40·마나 +30 (최대치까지), 보물: 주문 위력 +10·최대 마나 +15·크리티컬 +10% |
 
 `BattleState`에 반드시 있어야 하는 필드 (UI가 읽음):
 `monster_name, player_hp, player_max_hp, player_mp, player_max_mp, monster_hp, monster_max_hp, shield, turn, stage, awaiting_upgrade, bonus_attack, bonus_heal, bonus_crit, known_spells, monster_frozen`
