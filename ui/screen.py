@@ -149,7 +149,8 @@ def _art_line_budget(state, spell_height, action_lines):
     """다른 패널 높이를 고려해 몬스터 그림에 쓸 줄 수를 정한다."""
     status_lines = 2 + 2 + int(_has_experience(state)) + int(bool(_bonus_text(state)))
     bottom_lines = max(LOG_LINES + 2, action_lines + 2)
-    fixed = status_lines + spell_height + bottom_lines + 2
+    # +1: 화면 아래 마이크 상태 줄("듣는 중...") 자리. 없으면 창이 한 줄 밀려 맨 윗줄이 잘린다
+    fixed = status_lines + spell_height + bottom_lines + 2 + 1
     return max(1, console.height - fixed)
 
 

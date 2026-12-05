@@ -9,6 +9,7 @@ from rich.table import Table
 from rich.text import Text
 
 from ascii_art.spell_text import spell_banner
+from ui.effects import SPELL_COLORS
 from ui.screen import console
 from world.dungeon import KIND_LABELS
 
@@ -65,7 +66,9 @@ def spell_list_screen(spells):
     table.add_column("효과", style="white")
     table.add_column("얻는 법", style="dim green", no_wrap=True)
     for spell in spells.values():
-        table.add_row(spell.display, " / ".join(spell.phrases), str(spell.mana_cost), spell.desc,
+        # 주문 이름은 전투 연출과 같은 색 (ui.effects.SPELL_COLORS)
+        name = Text(spell.display, style=f"bold {SPELL_COLORS.get(spell.key, GREEN)}")
+        table.add_row(name, " / ".join(spell.phrases), str(spell.mana_cost), spell.desc,
                       "처음부터" if spell.starter else "상점")
 
     return _frame(Group(
