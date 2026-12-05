@@ -6,6 +6,7 @@
       python main.py --auto  자동 시연 (마이크 없이 컴퓨터가 혼자 한 판을 플레이, 발표 백업용)
 """
 import argparse
+import copy
 import os
 import sys
 import time
@@ -201,32 +202,41 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
     if input_mode == "voice" and isinstance(listener, KeyboardListener):
         action = "입력하세요 (마이크 없음)"  # make_listener가 키보드로 바꾼 경우
 
-    def draw(art=None, frame=False, **kwargs):
+    def draw(art=None, frame=False, shown=None, **kwargs):
         # art: 연출 중 잠깐 바꾼 몬스터 그림, frame: 연출 프레임이면 지우지 않고 덮어쓴다 (깜빡임 줄이기)
+        # shown: 이 프레임에서만 다르게 보여 줄 값 (체력 게이지가 조금씩 줄어드는 연출). 실제 state는 바꾸지 않는다
         art = art or arts[state.stage]
+        view = copy.copy(state)
+        for name, value in (shown or {}).items():
+            setattr(view, name, value)
         if test_mode:
             # 테스트 모드는 맨 위에 TEST MODE 줄을 붙여 시연 화면과 구분한다
             if frame:
                 screen.console.control(Control.home())
             else:
                 screen.console.clear()
-            screen.console.print(menu.test_banner(state, input_mode))
-            screen.console.print(screen.render(state, art, **kwargs))
+            screen.console.print(menu.test_banner(view, input_mode))
+            screen.console.print(screen.render(view, art, **kwargs))
         elif frame:
-            screen.show_frame(state, art, **kwargs)
+            screen.show_frame(view, art, **kwargs)
         else:
-            screen.show(state, art, **kwargs)
+            screen.show(view, art, **kwargs)
 
     def play(frames):
         """연출 프레임을 차례로 그린다. EFFECT_DELAY가 0이면(CI) 건너뛰고 False를 돌려준다."""
         if config.EFFECT_DELAY <= 0:
             return False
-        step = config.EFFECT_DELAY / 10
+        step = config.EFFECT_DELAY / 6  # hold 1 = 0.2초 (기본 EFFECT_DELAY 1.2 기준)
         for f in frames:
             draw(logs=logs, banner=f.banner, banner_style=f.style, art=f.art, art_style=f.art_style,
-                 hit=f.hit, player_hit=f.player_hit, frame=True)
+                 hit=f.hit, player_hit=f.player_hit, popup=f.popup, popup_style=f.popup_style,
+                 shown=f.shown, frame=True)
             time.sleep(step * f.hold)
         return True
+
+    def snapshot():
+        # 턴 전후로 바뀐 값을 비교해 결과 카드(effects.result_frames)에 넘긴다
+        return {"monster_hp": state.monster_hp, "player_hp": state.player_hp, "player_mp": state.player_mp}
 
     def effect_width():
         return max(20, screen.console.width - 4)  # SPELL 칸 안쪽 폭 (테두리 2 + 여백 2)
@@ -255,6 +265,7 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
         # 2. 주문 발동과 피격 연출 (못 알아들으면 None → player_turn이 턴을 넘긴다)
         if spell_key and getattr(listener, "last_source", None) == "keyboard":
             logs.append("[WARN] 비상 키보드 입력")  # 세계관상 키보드는 고장 난 상태라 경고로 남긴다
+        before = snapshot()
         log = player_turn(state, spell_key)
         logs.append(log)
         if spell_key is None:
@@ -262,8 +273,16 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
         else:
             stats["recognized"] += 1
             stats["spells"][spell_key] += 1
-        # 주문마다 고유 연출 (ui.effects). 건너뛰면 큰 글씨 주문 이름만 보여 준다
-        if not play(effects.spell_frames(spell_key, log, arts[state.stage], effect_width())):
+        # 입력 → 주문 인식 → MP 사용 카드, 주문마다 고유 연출, 결과 카드 (ui.effects). 건너뛰면 큰 글씨 주문 이름만 보여 준다
+        source = "auto" if pilot else getattr(listener, "last_source", "keyboard")
+        after = snapshot()
+        frames = effects.cast_frames(spell_key, log, source, SPELLS, before, after, effect_width())
+        frames += effects.spell_frames(spell_key, log, arts[state.stage], effect_width())
+        for f in frames:
+            f.shown = f.shown or before  # 결과 카드 전까지 게이지는 주문 전 값 그대로
+        if spell_key and not log.startswith("[FAIL]"):
+            frames += effects.result_frames(log, state.monster_name, before, after)
+        if not play(frames):
             if spell_key is None or log.startswith("[FAIL]"):
                 draw(logs=logs)
             else:
@@ -285,9 +304,16 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
             continue
 
         # 3. 몬스터 반격
+        before = snapshot()
+        name = state.monster_name
         log = monster_turn(state)
         logs.append(log)
-        if not play(effects.monster_frames(log, arts[state.stage], effect_width())):
+        frames = effects.enemy_frames(name)
+        frames += effects.monster_frames(log, arts[state.stage], effect_width())
+        for f in frames:
+            f.shown = f.shown or before
+        frames += effects.result_frames(log, name, before, snapshot())
+        if not play(frames):
             draw(logs=logs)
             time.sleep(config.EFFECT_DELAY)
         if winner(state):

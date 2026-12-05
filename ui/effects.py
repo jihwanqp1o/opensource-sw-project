@@ -35,6 +35,9 @@ class Frame:
     hit: bool = False                 # 몬스터 칸을 피격 상태(빨간 테두리)로
     player_hit: bool = False          # 플레이어 상태 칸을 피격 상태로
     hold: float = 1.0                 # 이 프레임을 보여 줄 시간 배율
+    popup: Optional[str] = None       # 몬스터 그림 위에 띄울 큰 글씨 (데미지 숫자 등)
+    popup_style: Optional[str] = None
+    shown: Optional[dict] = None      # 이 프레임에서 잠깐 다르게 보여 줄 값 (체력 게이지가 줄어드는 연출, 예: {"monster_hp": 20})
 
 
 # ---------- 그리기 도구 ----------
@@ -87,7 +90,7 @@ def _fade_rows(art, visible):
     return "\n".join(line if i >= len(lines) - keep else " " * len(line) for i, line in enumerate(lines))
 
 
-def _title(key, color, hold=2.0, art_style=None, hit=False):
+def _title(key, color, hold=5.0, art_style=None, hit=False):
     """연출의 마지막: 주문 이름 큰 글씨."""
     return Frame(spell_banner(key.upper()), f"bold {color}", art_style=art_style, hit=hit, hold=hold)
 
@@ -145,13 +148,13 @@ def _lightning(art, width, rng, critical):
                 for x, ch in enumerate(row):
                     if ch != " ":
                         bolts.put(x, y, ch)
-        frames.append(Frame(str(bolts), f"bold {color}", art_style="bold black on bright_yellow",
+        frames.append(Frame(str(bolts), f"bold {color}", art_style="black on bright_yellow",
                             hit=True, hold=0.5))
         frames.append(Frame(str(sky), "dim white", art=_scatter(art, rng, 0.15, "~*"),
                             art_style=f"bold {color}", hit=True, hold=0.4))
     if critical:
-        frames.append(Frame(spell_banner("CRITICAL!"), "bold black on bright_yellow",
-                            art_style="bold black on white", hit=True, hold=1.4))
+        frames.append(Frame(spell_banner("CRITICAL!"), "black on bright_yellow",
+                            art_style="black on white", hit=True, hold=4))
     frames.append(_title("lightning", color, hit=True))
     return frames
 
@@ -170,7 +173,7 @@ def _shield(art, width, rng):
     for row in range(HEIGHT):
         canvas.center(row, ("[##]" * (wall_width // 4 + 1))[(2 if row % 2 else 0):][:wall_width])
     canvas.center(2, "  FIREWALL  ").center(3, "   ONLINE   ")
-    frames.append(Frame(str(canvas), f"bold black on {color}", hold=0.9))
+    frames.append(Frame(str(canvas), f"black on {color}", hold=3))
     frames.append(_title("shield", color))
     return frames
 
@@ -203,8 +206,8 @@ def _ice(art, width, rng):
                     canvas.put(x, y, rng.choice("*+.'"))
         frames.append(Frame(str(canvas), f"bold {color}", art=_scatter(art, rng, step / 12, "*#"),
                             art_style=f"bold {color}" if step > 3 else None, hold=0.5))
-    frames.append(Frame(spell_banner("FROZEN"), f"bold black on {color}",
-                        art_style="bold bright_white on dark_cyan", hit=True, hold=1.2))
+    frames.append(Frame(spell_banner("FROZEN"), f"black on {color}",
+                        art_style="bold bright_white on dark_cyan", hit=True, hold=4))
     frames.append(_title("ice", color, art_style=f"bold {color}"))
     return frames
 
@@ -271,7 +274,7 @@ def _failed(key, width, rng):
     name = spell_banner(key.upper())
     frames = [Frame(_scatter(name, rng, ratio, "#%@&?!"), "bold bright_red", hold=0.5)
               for ratio in (0.1, 0.35, 0.7)]
-    frames.append(Frame(spell_banner("ERROR"), "bold bright_red", hit=False, hold=1.5))
+    frames.append(Frame(spell_banner("ERROR"), "bold bright_red", hit=False, hold=4))
     return frames
 
 
@@ -291,12 +294,12 @@ def _no_signal(width, rng):
 
 def _revive(art, width):
     """좀비 프로세스가 아래에서부터 다시 일어난다."""
-    frames = [Frame(spell_banner("kill -9"), "bold bright_red", art=_fade_rows(art, 0), hold=0.8)]
+    frames = [Frame(spell_banner("kill -9"), "bold bright_red", art=_fade_rows(art, 0), hold=4)]
     for visible in (0.25, 0.5, 0.75, 1.0):
         canvas = _Canvas(width).center(2, "[WARN] process respawning...")
         frames.append(Frame(str(canvas), "bold yellow", art=_fade_rows(art, visible),
                             art_style="bold yellow", hold=0.5))
-    frames.append(Frame(spell_banner("RESPAWN"), "bold yellow", art_style="bold yellow", hold=1.4))
+    frames.append(Frame(spell_banner("RESPAWN"), "bold yellow", art_style="bold yellow", hold=4))
     return frames
 
 
@@ -339,7 +342,7 @@ def monster_frames(log, art, width, seed=None):
         frames.append(Frame(str(canvas), "bold bright_green", art_style="bold bright_green", hold=0.8))
     if "일시정지" in log:
         frames.append(Frame(spell_banner("FROZEN"), f"bold {SPELL_COLORS['ice']}",
-                            art_style="bold bright_white on dark_cyan", hold=1.6))
+                            art_style="bold bright_white on dark_cyan", hold=5))
         return frames
 
     raging = "폭주" in log
@@ -367,13 +370,91 @@ def monster_frames(log, art, width, seed=None):
                             art_style="bold bright_red" if raging else None, hold=0.45))
 
     if blocked:
-        frames.append(Frame(spell_banner("BLOCKED"), f"bold black on {SPELL_COLORS['shield']}", hold=1.4))
+        frames.append(Frame(spell_banner("BLOCKED"), f"black on {SPELL_COLORS['shield']}", hold=5))
     elif missed:
-        frames.append(Frame(spell_banner("MISS"), "bold yellow", art=_shift(art, 6), hold=1.4))
+        frames.append(Frame(spell_banner("MISS"), "bold yellow", art=_shift(art, 6), hold=5))
     else:
-        frames.append(Frame(spell_banner(f"-{damage} HP"), "bold bright_red", player_hit=True, hold=0.5))
-        frames.append(Frame(spell_banner(f"-{damage} HP"), "bold white on red", player_hit=True, hold=0.5))
-        frames.append(Frame(spell_banner(f"-{damage} HP"), "bold bright_red", player_hit=True, hold=0.8))
+        frames.append(Frame(spell_banner(f"-{damage} HP"), "bold bright_red", player_hit=True, hold=1))
+        frames.append(Frame(spell_banner(f"-{damage} HP"), "bold white on red", player_hit=True, hold=1))
+        frames.append(Frame(spell_banner(f"-{damage} HP"), "bold bright_red", player_hit=True, hold=2))
+    return frames
+
+
+# ---------- 턴 진행 안내 (누가 무엇을 했고 결과가 어떻게 됐는지) ----------
+# 연출은 화려하지만 순식간에 지나가 무슨 일이 일어났는지 알기 어려워서, 주문 앞뒤에 카드를 끼워 넣는다.
+# 1) cast_frames: 음성 입력 → 주문 인식 → MP 사용 (어떻게 작동하는지)
+# 2) spell_frames: 주문 연출
+# 3) result_frames: 체력 게이지가 줄어들고 데미지 숫자가 몬스터 위에 뜬다 (결과)
+# 4) enemy_frames → monster_frames → result_frames: 몬스터 차례도 같은 순서
+
+SOURCE_LABELS = {"voice": "음성 입력", "keyboard": "키보드 입력", "auto": "자동 시연 음성"}
+
+
+def _strip_tag(log):
+    """'[ OK ] fireball 실행: ...'에서 앞의 태그를 뗀다."""
+    return re.sub(r"^\[[^\]]*\]\s*", "", log)
+
+
+def cast_frames(spell_key, log, source, spells, before, after, width):
+    """플레이어 차례 시작 카드. 단계가 하나씩 켜진다: [1] 입력 → [2] 주문 인식 → [3] MP 사용.
+    spells: battle.spells.SPELLS, before/after: 주문 전후 값 {"player_mp": ..}, source: "voice"/"keyboard"/"auto"."""
+    failed = spell_key is None or log.startswith("[FAIL]")
+    spell = spells.get(spell_key) if spell_key else None
+    heard = f'"{spell_key}"' if spell_key else '"???"'
+    steps = [f"[1] {SOURCE_LABELS.get(source, '입력')} {heard}"]
+    if spell_key is None:
+        steps.append("[2] 인식 실패")
+        steps.append("[3] 턴이 넘어감")
+    elif failed:
+        steps.append(f"[2] 주문 인식: {spell.display}")
+        steps.append("[3] 실행 실패")
+    else:
+        steps.append(f"[2] 주문 인식: {spell.display}")
+        steps.append(f"[3] MP {spell.mana_cost} 사용 ({before['player_mp']} -> {after['player_mp']})")
+    if spell_key is None:
+        effect = "주문을 알아듣지 못했다. 또렷하게 한 단어로 외쳐 보세요"
+    elif failed:
+        effect = _strip_tag(log)
+    else:
+        effect = "효과: " + spell.desc.split(": ", 1)[-1]
+
+    color = "bright_red" if failed else SPELL_COLORS.get(spell_key, "bright_green")
+    frames = []
+    for shown_steps in range(1, len(steps) + 2):
+        lines = ["[ YOUR TURN ]  마법사의 차례", ""]
+        lines.append("   ->   ".join(steps[:shown_steps]))
+        lines.append("")
+        lines.append(effect if shown_steps > len(steps) else "")
+        frames.append(Frame("\n".join(lines), f"bold {color}", hold=3 if shown_steps <= len(steps) else 6))
+    return frames
+
+
+def enemy_frames(monster_name):
+    """몬스터 차례 시작 카드."""
+    text = f"[ ENEMY TURN ]  {monster_name}의 차례\n\n{monster_name}이(가) 움직인다!"
+    return [Frame(text, "bold bright_red", art_style="bold bright_red", hold=5)]
+
+
+def result_frames(log, monster_name, before, after):
+    """결과 카드: 바뀐 값(체력, 마나)을 before에서 after로 조금씩 움직이고, 몬스터가 맞으면 그림 위에 데미지 숫자를 띄운다.
+    before/after: {"monster_hp", "player_hp", "player_mp"} (main.py가 턴 전후 state에서 읽어 준다)."""
+    names = {"monster_hp": f"{monster_name} HP", "player_hp": "마법사 HP", "player_mp": "마법사 MP"}
+    changes = [f"{names[k]}  {before[k]} -> {after[k]}" for k in names if before[k] != after[k]]
+    narration = _strip_tag(log)
+    text = f"\n{narration}\n\n" + "      ".join(changes)
+    style = "bold bright_red" if log.startswith(("[FAIL]", "[WARN]")) else "bold bright_white"
+
+    monster_delta = after["monster_hp"] - before["monster_hp"]
+    popup = f"{monster_delta:+d}" if monster_delta else None
+    popup_style = "bold bright_green" if monster_delta > 0 else "bold bright_yellow"
+    player_hit = after["player_hp"] < before["player_hp"]
+    steps = 6
+    frames = []
+    for step in range(1, steps + 1):
+        shown = {k: round(before[k] + (after[k] - before[k]) * step / steps) for k in names}
+        frames.append(Frame(text, style, popup=popup, popup_style=popup_style, shown=shown,
+                            hit=monster_delta < 0, player_hit=player_hit, hold=0.7))
+    frames.append(Frame(text, style, popup=popup, popup_style=popup_style, hold=7))
     return frames
 
 

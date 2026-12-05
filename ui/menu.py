@@ -38,9 +38,9 @@ def _frame(content, title, border_style=GREEN, subtitle=None):
 def title_screen(demo=False, auto=False):
     """타이틀(메인) 화면. 메뉴 키는 main.py에서 받는다. demo=True면 오른쪽 아래에 빠른 모드, auto=True면 자동 시연 표시."""
     menu = Table.grid(padding=(0, 2))
-    menu.add_row(Text("[Enter]", style="bold black on bright_green"), Text("시스템 복구 시작", style="white"))
-    menu.add_row(Text("[H]", style="bold black on bright_green"), Text("주문 목록", style="white"))
-    menu.add_row(Text("[Q]", style="bold black on bright_green"), Text("종료", style="white"))
+    menu.add_row(Text("[Enter]", style="black on bright_green"), Text("시스템 복구 시작", style="white"))
+    menu.add_row(Text("[H]", style="black on bright_green"), Text("주문 목록", style="white"))
+    menu.add_row(Text("[Q]", style="black on bright_green"), Text("종료", style="white"))
 
     return _frame(Group(
         Align.center(Text(spell_banner(TITLE), style=f"bold {GREEN}")),
@@ -48,7 +48,7 @@ def title_screen(demo=False, auto=False):
         Align.center(Text(TAGLINE, style="dim green")),
         Align.center(menu),
     ), "[bold bright_green] admin@voice-shell:~ [/]",
-       subtitle="[bold black on bright_cyan] AUTO DEMO | 컴퓨터가 혼자 플레이 [/]" if auto
+       subtitle="[black on bright_cyan] AUTO DEMO | 컴퓨터가 혼자 플레이 [/]" if auto
        else "[bold bright_cyan] DEMO [/]" if demo else None)
 
 
@@ -147,7 +147,7 @@ def upgrade_screen(state, options, total_stages):
     choices.add_column(no_wrap=True, overflow="crop")
     for number, label in options:
         choices.add_row(
-            Text(f"[{number}]", style="bold black on bright_green"),
+            Text(f"[{number}]", style="black on bright_green"),
             Text(label, style="white", no_wrap=True, overflow="crop"),
         )
 
@@ -299,7 +299,7 @@ def test_banner(state, input_mode):
         + (f" | 마나 {state.player_mp}/{state.player_max_mp}" if hasattr(state, "player_mp") else "")
         + f" | 몬스터 {state.monster_hp}/{state.monster_max_hp} | 턴 {state.turn}"
         f" | 실드 {'ON' if state.shield else 'OFF'} ",
-        style="bold black on yellow",
+        style="black on yellow",
     )
 
 
