@@ -45,15 +45,18 @@ jobs:
 
       - name: 만든 파일로 게임 실행 확인 (테스트 모드)
         run: |
-          cmd //c "dist\\portable\\VoiceShell\\VoiceShell.bat --test" < .github/ci-input.txt > zip.log
+          # zip: 휴대용 Python으로 테스트 모드, exe: 파일 하나짜리
+          dist/portable/VoiceShell/python/python.exe dist/portable/VoiceShell/game/main.py --test < .github/ci-input.txt > zip.log
           dist/release/VoiceShell.exe --test < .github/ci-input.txt > exe.log
-          cmd //c "dist\\portable\\VoiceShell\\VoiceShell-demo.bat --test" < .github/ci-input.txt > demo.log
-          grep -q "데미지" demo.log
           grep -q "데미지" zip.log
           grep -q "데미지" exe.log
-          # 자동 시연은 입력 없이 끝까지 플레이하고 스스로 끝나야 한다 (연출은 꺼서 빠르게)
-          EFFECT_DELAY=0 cmd //c "dist\\portable\\VoiceShell\\VoiceShell-auto.bat" < /dev/null > auto.log
+          # zip의 VoiceShell*.exe(서명된 python.exe 사본)는 인자 없이 실행하면 게임이 시작돼야 한다 (연출은 꺼서 빠르게)
+          { printf '\n'; cat .github/ci-input.txt; printf 'q\n'; } | INPUT_MODE=keyboard EFFECT_DELAY=0 dist/portable/VoiceShell/VoiceShell-demo.exe > demo.log
+          grep -qE "도달 스테이지 +4/4" demo.log
+          EFFECT_DELAY=0 dist/portable/VoiceShell/VoiceShell-auto.exe < /dev/null > auto.log
           grep -qE "도달 스테이지 +4/4" auto.log
+          # 이름을 바꿔도 python.org 서명이 남아 있어야 스마트 앱 컨트롤이 막지 않는다
+          powershell -Command "if ((Get-AuthenticodeSignature dist/portable/VoiceShell/VoiceShell.exe).Status -ne 'Valid') { exit 1 }"
 
       - name: Releases에 올리기
         if: startsWith(github.ref, 'refs/tags/')
