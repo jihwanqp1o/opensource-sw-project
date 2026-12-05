@@ -109,33 +109,65 @@ def _room_path(stage):
 
 
 def _action_lines(prompt, privilege, stage):
-    """main.py가 준 안내를 터미널 프롬프트 모양으로 바꾼다.
+    """main.py가 준 안내를 터미널 프롬프트 모양의 Text 줄들로 바꾼다.
     첫 줄의 스테이지와 주문 목록은 다른 칸에 있으니 "주문을 외치세요"만 남기고, 둘째 줄부터(비상 입력 안내 등)는 그대로 둔다."""
     lines = (prompt or "").split("\n")
     first = lines[0]
     if first.startswith("STAGE "):
         first = first.split(" | ", 1)[-1].split(":", 1)[0]
-    head = f"{privilege}@voice-shell:{_room_path(stage)}$ {first or '주문을 외치세요'}"
-    return [head, *lines[1:]]
+    shell = f"{privilege}@voice-shell:{_room_path(stage)}$"
+    action = first or "주문을 외치세요"
+    head = [f"{shell} {action}"]
+    if Text(head[0]).cell_len > _action_width():
+        # 창이 좁으면 할 일("주문을 외치세요")이 잘리지 않게 두 줄로 나눈다
+        head = [shell, action]
+
+    def line(text, style):
+        return Text(text, style=style, justify="center", no_wrap=True, overflow="crop")
+
+    return [line(text, "bold bright_green") for text in head] + [line(text, "bright_cyan") for text in lines[1:]]
 
 
-def _has_experience(state):
-    return (getattr(state, "experience", None) is not None
-            and getattr(state, "experience_to_next", None) is not None)
+def _enemy_badges(state, stage):
+    """적 상태를 한눈에: 얼음, 커널 패닉 폭주, 부활 여부, 다음 공격 세기 (값은 state와 STAGES에서 읽기만 한다)."""
+    badges = Text(no_wrap=True, overflow="crop")
+
+    def add(label, style):
+        if badges:
+            badges.append(" ")
+        badges.append(f" {label} ", style=style)
+
+    frozen = getattr(state, "monster_frozen", False)
+    raging = stage == 4 and 0 < state.monster_hp < state.monster_max_hp * DRAGON_RAGE_RATE
+    if frozen:
+        add("FROZEN", "bold black on cyan")
+    if raging:
+        add("KERNEL PANIC", "bold white on red")
+    if getattr(state, "monster_revived", False):
+        add("RESPAWNED", "bold black on yellow")
+    if state.monster_hp > 0 and stage in STAGES:
+        _, _, base_attack, empowered_attack = STAGES[stage]
+        if frozen:
+            add("다음 공격: 멈춤", "cyan")
+        elif getattr(state, "monster_is_empowered", False) or raging:
+            add(f"다음 공격: 강화 {empowered_attack}", "bold bright_red")
+        else:
+            add(f"다음 공격: {base_attack}", "yellow")
+    return badges
 
 
 def _bonus_text(state):
-    """상태에 전달된 강화 수치 중 0보다 큰 항목만 표시한다."""
+    """상태에 전달된 강화 수치 중 0보다 큰 항목만 짧게 표시한다 (좁은 창에서도 잘리지 않게)."""
     bonuses = []
     attack = getattr(state, "bonus_attack", 0)
     heal = getattr(state, "bonus_heal", 0)
     crit = getattr(state, "bonus_crit", 0)
     if attack > 0:
-        bonuses.append(f"공격력 +{attack}")
+        bonuses.append(f"공격+{attack}")
     if heal > 0:
-        bonuses.append(f"힐량 +{heal}")
+        bonuses.append(f"힐+{heal}")
     if crit > 0:
-        bonuses.append(f"크리티컬 +{crit:.0%}")
+        bonuses.append(f"치명+{crit:.0%}")
     return bonuses
 
 
@@ -147,7 +179,7 @@ def _ascii_banner(message):
 
 def _art_line_budget(state, spell_height, action_lines):
     """다른 패널 높이를 고려해 몬스터 그림에 쓸 줄 수를 정한다."""
-    status_lines = 2 + 2 + int(_has_experience(state)) + int(bool(_bonus_text(state)))
+    status_lines = 3 + 2  # 상태 칸: 3줄 + 테두리
     bottom_lines = max(LOG_LINES + 2, action_lines + 2)
     # +1: 화면 아래 마이크 상태 줄("듣는 중...") 자리. 없으면 창이 한 줄 밀려 맨 윗줄이 잘린다
     fixed = status_lines + spell_height + bottom_lines + 2 + 1
@@ -208,54 +240,39 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt="",
         padding=(0, 1),
     )
 
-    shield_badge = (
-        Text(" SHIELD ACTIVE ", style="bold bright_green")
-        if state.shield
-        else Text(" SHIELD OFF ", style="dim bright_green")
-    )
-    player_mp = getattr(state, "player_mp", None)
-    player_max_mp = getattr(state, "player_max_mp", None)
-    resources = [_hp_bar("PLAYER", state.player_hp, state.player_max_hp)]
-    if player_mp is not None and player_max_mp is not None:
-        resources.append(_hp_bar("MEM", player_mp, player_max_mp, color="bright_blue", width=6))
-    player_resources = Table.grid(padding=(0, 1))
-    for _ in resources:
-        player_resources.add_column(ratio=1, overflow="crop")
-    player_resources.add_row(*resources)
-    hp_row = Table.grid(expand=True, padding=(0, 2))
-    hp_row.add_column(ratio=2, overflow="crop")
-    hp_row.add_column(ratio=1, overflow="crop")
-    hp_row.add_row(
-        player_resources,
-        _hp_bar("MONSTER", state.monster_hp, state.monster_max_hp),
-    )
-
-    status_content = [hp_row]
-    if _has_experience(state):
-        status_content.append(_hp_bar(
-            "EXP",
-            state.experience,
-            state.experience_to_next,
-            color="bright_green",
-            width=14,
-        ))
-    status_footer = Table.grid(expand=True)
-    status_footer.add_column(ratio=1, overflow="crop")
-    status_footer.add_column(justify="right", overflow="crop")
-    status_footer.add_row(
-        Text(
-            f"STAGE {stage}/{len(STAGES)} | TURN {state.turn} | "
-            f"PRIVILEGE: {privilege}",
-            style="bold bright_green",
-        ),
-        shield_badge,
-    )
-    status_content.append(status_footer)
+    # 상태 칸: 왼쪽은 나(YOU), 오른쪽은 적(ENEMY). 높이는 늘 3줄 (STATUS_LINES)
+    bar_width = max(8, console.width // 2 - 24)
+    you = Table.grid(padding=(0, 1))
+    you.add_column(no_wrap=True, overflow="crop")
+    head = Text.assemble(("YOU ", "bold white"), (f" {privilege} ", "bold black on bright_green"))
+    if state.shield:
+        head.append("  ")
+        head.append(" SHIELD ", style="bold black on bright_cyan")
     bonuses = _bonus_text(state)
     if bonuses:
-        status_content.append(Text(" | ".join(bonuses), style="bright_green"))
+        head.append("  " + " ".join(bonuses), style="green")
+    you.add_row(head)
+    you.add_row(_hp_bar("HP ", state.player_hp, state.player_max_hp, width=bar_width))
+    player_mp = getattr(state, "player_mp", None)
+    player_max_mp = getattr(state, "player_max_mp", None)
+    if player_mp is not None and player_max_mp is not None:
+        you.add_row(_hp_bar("MEM", player_mp, player_max_mp, color="bright_blue", width=bar_width))
+    else:
+        you.add_row(Text(""))
+
+    enemy = Table.grid(padding=(0, 1))
+    enemy.add_column(no_wrap=True, overflow="crop")
+    enemy.add_row(Text.assemble(("ENEMY ", "bold white"),
+                                (f"STAGE {stage}/{len(STAGES)}  TURN {state.turn}", "bright_green")))
+    enemy.add_row(_hp_bar("HP ", state.monster_hp, state.monster_max_hp, width=bar_width))
+    enemy.add_row(_enemy_badges(state, stage))
+
+    status_grid = Table.grid(expand=True, padding=(0, 2))
+    status_grid.add_column(ratio=1, overflow="crop")
+    status_grid.add_column(ratio=1, overflow="crop")
+    status_grid.add_row(you, enemy)
     status = Panel(
-        Group(*status_content),
+        status_grid,
         title="[bold bright_red] PLAYER HIT [/]" if player_hit else "[bold bright_green] BATTLE STATUS [/]",
         box=box.ASCII,
         border_style="bright_red" if player_hit else "bright_green",
@@ -295,22 +312,15 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt="",
             log_content.append(log_line, style=style)
     else:
         log_content.append("전투 기록이 없습니다.", style="bright_green")
+    prompt_lines = action_lines + list(cost_rows)
     log = Panel(
         log_content,
         title="[bold bright_green] BATTLE LOG | RECENT [/]",
         box=box.ASCII,
         border_style="bright_green",
-        height=LOG_LINES + 2,
+        height=max(LOG_LINES, len(prompt_lines)) + 2,  # ACTION 칸과 높이를 맞춘다
         padding=(0, 1),
     )
-    prompt_lines = [
-        Text(action_lines[0], style="bold bright_green", justify="center",
-             no_wrap=True, overflow="crop"),
-        *(Text(line, style="bright_cyan", justify="center", no_wrap=True, overflow="crop")
-          for line in action_lines[1:]),
-    ]
-    for row in cost_rows:
-        prompt_lines.append(row)
     prompt_panel = Panel(
         Group(*prompt_lines),
         title="[bold bright_green] ACTION [/]",
