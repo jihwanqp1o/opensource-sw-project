@@ -139,7 +139,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 
 | 명령 | 정상이면 보이는 것 |
 |---|---|
-| `python -m battle.engine` | 턴별 전투 기록이 출력되고 마지막에 `승자: player` |
+| `python -m battle.engine` | 턴별 전투 기록과 `[... 확인] ... 정상` 줄들이 출력되고 오류 없이 끝남 |
 | `python -m ascii_art.monster` | 슬라임 모양 아스키 아트 |
 | `python -m ascii_art.spell_text` | 큰 글씨 `FIREBALL` |
 | `python -m ascii_art.intro` | 부팅 오프닝이 한 줄씩 찍힘 |
