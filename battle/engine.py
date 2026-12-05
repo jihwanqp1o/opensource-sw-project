@@ -455,4 +455,3 @@ if __name__ == "__main__":
     print("[보물]", room_event(room, "treasure"))
     assert room.player_max_mp == 60 and room.player_mp == 60
     print("[던전 방 확인] 회복 샘과 보물 효과 정상")
-
