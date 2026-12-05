@@ -281,7 +281,7 @@ def play_mode(listener, arts, input_mode, monster_hp_rate):
     pilot = listener if isinstance(listener, AutoPilot) else None
     play_intro()
     while True:
-        key = show_page(menu.title_screen(demo=monster_hp_rate != 1.0), pilot, "")
+        key = show_page(menu.title_screen(demo=monster_hp_rate != 1.0, auto=pilot is not None), pilot, "")
         if key == "q":
             return
         if key == "h":
@@ -310,10 +310,10 @@ def main():
     maximize_window()
     input_mode = "keyboard" if args.test else "auto" if args.auto else config.INPUT_MODE
     monster_hp_rate = config.DEMO_HP_RATE if args.demo or args.auto else 1.0
-    listener = make_listener(input_mode)
     arts = load_monster_arts()
 
     try:
+        listener = make_listener(input_mode)  # 마이크 안내에서 Ctrl+C를 눌러도 오류 없이 끝나게 try 안에서 만든다
         if args.test:
             won, _ = run_battle(listener, arts, input_mode, test_mode=True,
                                 monster_hp_rate=monster_hp_rate)
