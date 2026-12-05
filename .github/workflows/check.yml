@@ -48,14 +48,16 @@ jobs:
           python main.py --test < .github/ci-input.txt > game.log
           tail -n 20 game.log
           grep -q "업그레이드 완료" game.log
+          grep -q "cd /root" game.log  # 전체 체력에서도 보스 방까지 간다
 
       - name: 게임 전체 실행 (플레이 모드 흐름)
         env:
           INPUT_MODE: keyboard
         run: |
           # 타이틀 → 주문 목록 → 전투 → 결과 → 타이틀 → 종료
-          { printf 'h\n\n\n'; cat .github/ci-input.txt; printf 'q\n'; } | python main.py > play.log
-          grep -q "도달 스테이지" play.log
+          # (h: 주문 목록, Enter: 돌아가기, Enter: 시작 / 전투 입력 / 결과에서 Enter, 타이틀에서 q)
+          { printf 'h\n\n\n'; cat .github/ci-input.txt; printf '\nq\n'; } | python main.py > play.log
+          grep -qE "도달 스테이지 +4/4" play.log
 
       - name: 게임 전체 실행 (시연 모드 --demo)
         env:
