@@ -42,6 +42,7 @@ jobs:
           python -m ui.menu
           python -m ascii_art.intro
           python -m world.dungeon
+          python -m voice.autopilot
 
       - name: 게임 전체 실행 (테스트 모드)
         run: |
@@ -68,3 +69,9 @@ jobs:
           { printf '\n'; cat .github/ci-input.txt; printf 'q\n'; } | python main.py --demo > demo.log
           grep -qE "도달 스테이지 +4/4" demo.log
           grep -q "cd /root" demo.log
+
+      - name: 게임 전체 실행 (자동 시연 --auto)
+        run: |
+          # 입력 없이 컴퓨터가 혼자 한 판을 끝까지 플레이하고 스스로 종료해야 한다
+          python main.py --auto < /dev/null > auto.log
+          grep -qE "도달 스테이지 +4/4" auto.log

@@ -51,6 +51,9 @@ jobs:
           grep -q "데미지" demo.log
           grep -q "데미지" zip.log
           grep -q "데미지" exe.log
+          # 자동 시연은 입력 없이 끝까지 플레이하고 스스로 끝나야 한다 (연출은 꺼서 빠르게)
+          EFFECT_DELAY=0 cmd //c "dist\\portable\\VoiceShell\\VoiceShell-auto.bat" < /dev/null > auto.log
+          grep -qE "도달 스테이지 +4/4" auto.log
 
       - name: Releases에 올리기
         if: startsWith(github.ref, 'refs/tags/')

@@ -28,6 +28,7 @@
   - `BattleState` 필수 필드: `monster_name, player_hp, player_max_hp, player_mp, player_max_mp, monster_hp, monster_max_hp, shield, turn, stage, awaiting_upgrade, bonus_attack, bonus_heal, bonus_crit, known_spells, monster_frozen, monster_revived`
   - battle은 print하지 않는다
 - `voice.recognizer`: `VoiceListener(model_path, SPELLS, min_confidence=..., reject_unknown=..., device=..., timeout=..., on_status=...).listen(choices=None)`, `KeyboardListener(SPELLS).listen(choices=None)` → 주문 key 또는 None (`choices={말: key}`를 주면 그 말만 들음, 던전 방향용)
+- `voice.autopilot`: `AutoPilot(SPELLS, on_status=None, speak_delay=0.08)` (자동 시연 `--auto`). `listen()` 모양이 같고, `pilot.state`를 보고 주문을 고른다. `pilot.shop_choice(state)` → 상점 번호
 - `world.dungeon`: `Room(key, kind, name, exits, stage)`, `ROOMS`, `START`, `KIND_LABELS`, `DIRECTION_PHRASES`, `get_room(key)`, `exits(key) -> [(방향, Room)]`, `move(key, 방향) -> key | None`. 화면 출력·전투 계산 없음
 - 몬스터 그림: 스테이지별 파일 이름은 `config.STAGE_MONSTER_IMAGES` (`assets/monsters/slime.png`, `goblin.png`, `zombie.png`, `dragon.png`). 파일만 넣으면 `main.py`가 연결하고, 없으면 슬라임 그림으로 대신 보여 준다
 - `ascii_art.monster.image_to_ascii(path, width=40) -> str`, `ascii_art.spell_text.spell_banner(text) -> str` (영어만), `ascii_art.intro.boot_lines() -> list[(str, float)]`
