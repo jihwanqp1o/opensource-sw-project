@@ -11,14 +11,15 @@ listener.listen()            → 주문 key (예: "fireball") 또는 None
    ↓
 player_turn(state, key)      → 전투 기록 문장 (state가 바뀜, key가 None이면 턴 넘김)
    ↓
-screen.show(... banner=spell_banner(SPELLS[key].display), hit=True)
-   ↓
+effects.spell_frames(key, 기록, 그림, 폭) → 프레임마다 screen.show_frame(... banner=, banner_style=, art_style=)
+   ↓                            (EFFECT_DELAY가 0이면 연출 없이 screen.show(... banner=spell_banner(...)))
 (state.awaiting_upgrade가 True면) 상점 화면 → apply_upgrade(state, "1"~"7") → 다음 스테이지로
+                                → 던전 이동 뒤 "[ OK ] PERMISSION GRANTED: guest → user" 기록 (권한 상승 배너)
    ↓
 던전 이동: 갈림길 화면 → listener.listen(방향 choices) → dungeon.move(방, 방향)
           회복 샘·보물 방이면 room_event(state, kind) → 방 화면, 다음 몬스터 방에 닿으면 처음으로
    ↓
-monster_turn(state)          → 전투 기록 문장
+monster_turn(state)          → 전투 기록 문장 → effects.monster_frames(기록, 그림, 폭) 재생
    ↓
 winner(state)                → "player"(마지막 스테이지 처치) / "monster" / None  (None이면 처음으로)
 ```
@@ -95,8 +96,19 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 `ui/screen.py`
 | 함수 | 인자 → 반환 | 설명 |
 |---|---|---|
-| `render(state, monster_art, banner=None, logs=(), hit=False, prompt="")` | → rich 렌더러블 | 화면 한 장 만들기 |
+| `render(state, monster_art, banner=None, logs=(), hit=False, prompt="", banner_style=None, art_style=None, player_hit=False)` | → rich 렌더러블 | 화면 한 장 만들기. 뒤의 세 인자는 연출용 (주문 칸 색, 몬스터 그림 색, 플레이어 피격 표시) |
 | `show(...)` | 인자는 `render`와 같음 | 화면 지우고 그리기 |
+| `show_frame(...)` | 인자는 `render`와 같음 | 연출 프레임: 지우지 않고 덮어써서 깜빡임 줄이기 |
+| `privilege_name(stage)` | → `"guest"` / `"user"` / `"admin"` / `"root"` | 스테이지별 권한 등급 |
+
+`ui/effects.py` (주문·몬스터 연출. 화면을 그리지 않고 프레임 목록만 돌려줌)
+| 함수 | 인자 → 반환 | 설명 |
+|---|---|---|
+| `spell_frames(spell_key, log, art, width, seed=None)` | → `list[Frame]` | 플레이어 차례 연출. `spell_key`가 None이면 인식 실패, `log`가 `[FAIL]`이면 주문 실패 연출. 기록에 `크리티컬`, `되살아났다`가 있으면 추가 연출 |
+| `monster_frames(log, art, width, seed=None)` | → `list[Frame]` | 몬스터 차례 연출 (피격, 방화벽, 빗나감, 일시정지, 폭주, 메모리 누수) |
+| `Frame` | `banner, style, art, art_style, hit, player_hit, hold` | 프레임 하나. `hold`는 보여 줄 시간 배율 (기본 시간 = `EFFECT_DELAY / 10`초) |
+
+주문을 새로 만들면 `effects.py`의 `SPELL_COLORS`와 `_SPELL_EFFECTS`에 연출 함수를 하나 추가합니다.
 
 `ui/menu.py` (전투 밖 화면, 플레이 모드용)
 | 함수 | 인자 → 반환 | 설명 |
@@ -143,7 +155,8 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `python -m ascii_art.monster` | 슬라임 모양 아스키 아트 |
 | `python -m ascii_art.spell_text` | 큰 글씨 `FIREBALL` |
 | `python -m ascii_art.intro` | 부팅 오프닝이 한 줄씩 찍힘 |
-| `python -m ui.screen` | 가짜 값으로 그린 전투 화면 (체력바, 주문 칸, 기록 칸) |
+| `python -m ui.screen` | 가짜 값으로 그린 전투 화면과 주문 8종·몬스터 공격 연출이 차례로 재생됨 |
+| `python -m ui.effects` | 연출마다 프레임 수와 중간 프레임, 마지막에 `[ OK ] 모든 연출 프레임 생성 정상` |
 | `python -m ui.menu` | 타이틀, 주문 목록, 결과 화면, TEST MODE 줄 |
 | `python -m world.dungeon` | 방 목록과 길 8가지, `모두 4스테이지 순서대로 보스 방에서 끝남` |
 | `python -m voice.recognizer` | 마이크에 "fireball"이라고 말하면 `인식 결과: fireball` |

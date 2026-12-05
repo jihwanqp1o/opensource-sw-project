@@ -38,6 +38,7 @@ jobs:
           python -m ascii_art.monster
           python -m ascii_art.spell_text
           python -m ui.screen
+          python -m ui.effects
           python -m ui.menu
           python -m ascii_art.intro
           python -m world.dungeon
