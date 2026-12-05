@@ -1,4 +1,4 @@
-"""전투 밖 화면: 타이틀(메인), 주문 목록, 결과, LEVEL UP, 테스트 모드 표시줄. 받은 값만 보여 준다."""
+"""전투 밖 화면: 타이틀(메인), 미션 안내, 스테이지 소개, 주문 목록, 결과, LEVEL UP, 테스트 모드 표시줄. 받은 값만 보여 준다."""
 
 from rich.align import Align
 from rich import box
@@ -9,11 +9,13 @@ from rich.text import Text
 
 from ascii_art.spell_text import spell_banner
 from ui.effects import SPELL_COLORS
-from ui.screen import console, privilege_name
+from battle.engine import STAGES
+from ui.screen import STAGE_PATHS, TRAIT_HINTS, console, privilege_name, route_line
 
 TITLE = "VOICE SHELL"
 SUBTITLE = "터미널 속 마법사"
 TAGLINE = "키보드가 고장 난 낡은 터미널. 목소리로 명령을 외쳐 시스템을 복구하세요."
+GOAL = "오류 생물 4마리를 물리치고 /root 를 되찾아 시스템을 복구하라"
 GREEN = "bright_green"
 FRAME_WIDTH = 92
 
@@ -36,21 +38,106 @@ def _frame(content, title, border_style=GREEN, subtitle=None):
     return Align.center(panel, vertical="middle", height=room if fits else None)
 
 
-def title_screen(demo=False, auto=False):
-    """타이틀(메인) 화면. 메뉴 키는 main.py에서 받는다. demo=True면 오른쪽 아래에 빠른 모드, auto=True면 자동 시연 표시."""
+def _trait(stage):
+    """TRAIT_HINTS의 "특징 | 메모리 누수: 몬스터 턴마다 체력 +5"에서 설명 부분만"""
+    return TRAIT_HINTS.get(stage, "").split(": ", 1)[-1]
+
+
+def title_screen(demo=False, auto=False, reveal=None):
+    """타이틀(메인) 화면. 메뉴 키는 main.py에서 받는다. demo=True면 오른쪽 아래에 빠른 모드, auto=True면 자동 시연 표시.
+    reveal: 등장 연출용. 큰 글씨를 왼쪽부터 그만큼만(0~1) 보여 주고, 다 보이기 전에는 메뉴를 숨긴다."""
+    banner = spell_banner(TITLE)
+    if reveal is not None and reveal < 1:
+        lines = banner.splitlines()
+        cut = int(max(len(line) for line in lines) * reveal)
+        # 아직 안 보이는 칸은 빈칸, 경계에는 커서처럼 _ 를 둔다
+        banner = "\n".join(line[:cut].ljust(cut) + ("_" if index == len(lines) - 1 else " ") for index, line in enumerate(lines))
+        return _frame(Group(
+            Align.center(Text(banner, style=f"bold {GREEN}")),
+            Align.center(Text("booting voice shell ...", style="dim green")),
+        ), "[bold bright_green] admin@voice-shell:~ [/]")
     menu = Table.grid(padding=(0, 2))
     menu.add_row(Text("[Enter]", style="black on bright_green"), Text("시스템 복구 시작", style="white"))
     menu.add_row(Text("[H]", style="black on bright_green"), Text("주문 목록", style="white"))
     menu.add_row(Text("[Q]", style="black on bright_green"), Text("종료", style="white"))
 
+    goal = Text(justify="center")
+    goal.append(" 목표 ", style="black on bright_yellow")
+    goal.append(f" {GOAL}", style="bold bright_yellow")
     return _frame(Group(
-        Align.center(Text(spell_banner(TITLE), style=f"bold {GREEN}")),
+        Align.center(Text(banner, style=f"bold {GREEN}")),
         Align.center(Text(SUBTITLE, style="bold white")),
         Align.center(Text(TAGLINE, style="dim green")),
+        Text(""),
+        goal,
+        route_line(1, -1),
+        Text(""),
         Align.center(menu),
     ), "[bold bright_green] admin@voice-shell:~ [/]",
        subtitle="[black on bright_cyan] AUTO DEMO | 컴퓨터가 혼자 플레이 [/]" if auto
        else "[bold bright_cyan] DEMO [/]" if demo else None)
+
+
+def mission_screen(auto=False):
+    """시작 전 미션 안내: 목표, 4연전 지도(경로, 몬스터, 특징, 처치 후 권한), 플레이 방법."""
+    route = Table(box=box.ASCII, border_style="green", header_style="bold bright_green", padding=(0, 1))
+    route.add_column("STAGE", justify="center", no_wrap=True)
+    route.add_column("경로", style="bright_cyan", no_wrap=True)
+    route.add_column("오류 생물", style="bold white", no_wrap=True)
+    route.add_column("특징", style="yellow")
+    route.add_column("처치하면", style="green", no_wrap=True)
+    for stage, (name, _, _, _) in STAGES.items():
+        boss = stage == len(STAGES)
+        route.add_row(f"{stage}" + (" BOSS" if boss else ""), STAGE_PATHS.get(stage, ""),
+                      Text(name, style="bold bright_red" if boss else "bold white"), _trait(stage),
+                      "시스템 복구!" if boss else f"{privilege_name(stage + 1)} 권한")
+
+    steps = Table.grid(padding=(0, 1))
+    steps.add_column(style="black on bright_green", no_wrap=True)
+    steps.add_column(style="white")
+    steps.add_row(" 1 ", "화면 아래 COMMAND 칸의 주문을 마이크에 외친다 (예: fireball)")
+    steps.add_row(" 2 ", "주문마다 MP가 든다. 몬스터 HP를 0으로 만들면 처치")
+    steps.add_row(" 3 ", "처치하면 LEVEL UP! 보상 카드를 one / two / three 로 골라 강해진다")
+    steps.add_row(" 4 ", "내 HP가 0이 되면 SEGMENTATION FAULT (패배)")
+
+    goal = Text(justify="center")
+    goal.append(" 목표 ", style="black on bright_yellow")
+    goal.append(f" {GOAL}", style="bold bright_yellow")
+    return _frame(Group(
+        Align.center(Text(spell_banner("MISSION"), style=f"bold {GREEN}")),
+        goal,
+        Text(""),
+        Align.center(route),
+        Text(""),
+        Align.center(steps),
+        Text(""),
+        Align.center(Text("잠시 후 출동합니다..." if auto else "[Enter] 출동", style="bold bright_cyan")),
+    ), "[bold bright_green] MISSION BRIEFING [/]")
+
+
+def stage_intro_screen(stage, art=""):
+    """스테이지 시작 카드: 큰 STAGE 번호, 진행도, 이동한 경로, 몬스터 이름과 그림, 특징."""
+    name = STAGES[stage][0]
+    boss = stage == len(STAGES)
+    color = "bright_red" if boss else GREEN
+    head = Text(justify="center")
+    head.append(f"$ cd {STAGE_PATHS.get(stage, '~')}", style="bright_cyan")
+    appear = Text(justify="center")
+    appear.append(name, style=f"bold {'bright_red' if boss else 'bright_white'}")
+    appear.append(" 이(가) 나타났다!", style="white")
+    trait = Text(justify="center")
+    trait.append(" 특징 ", style="black on yellow")
+    trait.append(f" {_trait(stage)}", style="yellow")
+    return _frame(Group(
+        Align.center(Text(spell_banner(f"STAGE {stage}"), style=f"bold {color}")),
+        *([Align.center(Text(" WARNING: BOSS ", style="bold white on red"))] if boss else []),
+        route_line(stage),
+        Text(""),
+        head,
+        appear,
+        Align.center(Text(art.strip("\n"), style="bright_green", no_wrap=True)) if art else Text(""),
+        trait,
+    ), f"[bold {color}] STAGE {stage}/{len(STAGES)} | {STAGE_PATHS.get(stage, '')} [/]", border_style=color)
 
 
 def spell_list_screen(spells):
@@ -71,7 +158,7 @@ def spell_list_screen(spells):
         # 주문 이름은 전투 연출과 같은 색 (ui.effects.SPELL_COLORS)
         name = Text(spell.display, style=f"bold {SPELL_COLORS.get(spell.key, GREEN)}")
         table.add_row(name, " / ".join(spell.phrases), str(spell.mana_cost), spell.desc,
-                      "처음부터" if spell.starter else "상점")
+                      "처음부터" if spell.starter else "LEVEL UP")
 
     return _frame(Group(
         table,
@@ -102,8 +189,15 @@ def result_screen(won, stats):
         Align.center(Text(f"도달 스테이지   {stats['stage']}", style=f"bold {GREEN}"))
         if "stage" in stats else None
     )
+    reached = int(str(stats.get("stage", "1")).split("/")[0])
+    cleared = len(STAGES) if won else reached - 1
+    story = ("커널 패닉 드래곤 제거 완료. root 권한을 되찾았습니다." if won
+             else f"{STAGE_PATHS.get(reached, '~')} 에서 쓰러졌습니다. 다시 도전하세요!")
     return _frame(Group(
         Align.center(Text(spell_banner(headline), style=f"bold {color}")),
+        Align.center(Text(story, style=f"bold {'bright_white' if won else 'bright_red'}")),
+        route_line(reached, cleared if cleared else -1),
+        Text(""),
         *([stage_line] if stage_line else []),
         Align.center(table),
         Align.center(Text("[Enter] 타이틀로", style="bold bright_cyan")),
@@ -193,11 +287,17 @@ if __name__ == "__main__":
         console.print(renderable)
 
     previews = [
+        title_screen(reveal=0.5),
         title_screen(),
+        mission_screen(),
+        stage_intro_screen(1, "  .---.\n ( o o )\n  '---'"),
+        stage_intro_screen(4),
         spell_list_screen(SPELLS),
         result_screen(True, {"seconds": 83, "turns": 5, "recognized": 5, "missed": 1,
                              "spells": Counter(fireball=3, shield=1, heal=1),
                              "stage": "4/4"}),
+        result_screen(False, {"seconds": 40, "turns": 4, "recognized": 3, "missed": 1,
+                              "spells": Counter(fireball=3), "stage": "2/4"}),
     ]
     previews.append(level_up_screen(
         SimpleNamespace(stage=1, monster_name="슬라임", player_max_hp=110, player_hp=90,

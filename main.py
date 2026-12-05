@@ -42,7 +42,7 @@ from ascii_art.spell_text import spell_banner
 from battle.engine import (STAGES, apply_upgrade, get_reward_cards, level_up, monster_turn, new_battle,
                            player_turn, winner)
 from battle.spells import SPELLS
-from ui import effects, menu, screen
+from ui import effects, menu, screen, sound
 from voice.autopilot import AutoPilot
 from voice.recognizer import KeyboardListener, VoiceListener
 
@@ -101,6 +101,7 @@ def run_level_up(listener, state, pilot=None):
         return menu.level_up_screen(state, before, cards, len(STAGES), stage_target(state.stage + 1), selected)
 
     value = None
+    sound.play("levelup")
     while value is None:  # 못 알아들으면 다시 듣는다
         screen.console.clear()
         screen.console.print(page())
@@ -110,6 +111,7 @@ def run_level_up(listener, state, pilot=None):
     # 고른 카드를 잠깐 강조해서 무엇을 골랐는지 보여 준다
     screen.console.clear()
     screen.console.print(page(selected=[v for v, _, _ in cards].index(value)))
+    sound.play("select")
     time.sleep(config.EFFECT_DELAY * 1.5)
     logs.append(apply_upgrade(state, value))
     return logs
@@ -148,10 +150,10 @@ def play_intro():
             time.sleep(0.05)
 
 
-def fit_monster_art(path):
-    """몬스터 그림을 적 칸 높이에 꽉 차게 만든다. 창이 크면 크게, 작으면 작게 (MONSTER_ART_WIDTH 폭이 기준)."""
+def fit_monster_art(path, budget=None):
+    """몬스터 그림을 적 칸 높이(budget 줄)에 꽉 차게 만든다. 창이 크면 크게, 작으면 작게 (MONSTER_ART_WIDTH 폭이 기준)."""
     base = config.MONSTER_ART_WIDTH
-    budget = screen.monster_art_lines()
+    budget = budget or screen.monster_art_lines()
 
     def height(art):
         return len(art.strip("\n").splitlines()) or 1
@@ -165,18 +167,47 @@ def fit_monster_art(path):
     return art
 
 
-def load_monster_arts():
+def load_monster_arts(budget=None):
     """스테이지별 몬스터 아스키 그림을 미리 만들어 둔다. 그림 파일이 없는 스테이지는 기본 그림을 쓴다."""
-    default = fit_monster_art(config.MONSTER_IMAGE)
+    default = fit_monster_art(config.MONSTER_IMAGE, budget)
     arts = {}
     for stage in STAGES:
         path = config.MONSTER_IMAGE_DIR / config.STAGE_MONSTER_IMAGES.get(stage, "")
-        arts[stage] = fit_monster_art(str(path)) if path.is_file() else default
+        arts[stage] = fit_monster_art(str(path), budget) if path.is_file() else default
     return arts
 
 
-def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
-    """4연전 한 판을 진행하고 (이겼는지, 결과 통계)를 돌려준다."""
+def intro_art_lines():
+    """스테이지 소개 카드에 넣을 그림 줄 수 (큰 글씨·안내 줄·테두리를 뺀 나머지)"""
+    return max(4, min(16, screen.console.height - 22))
+
+
+def show_stage_intro(stage, intro_arts):
+    """스테이지 시작 카드를 잠깐 보여 준다. EFFECT_DELAY가 0이면(CI) 건너뛴다."""
+    if config.EFFECT_DELAY <= 0:
+        return
+    screen.console.clear()
+    screen.console.print(menu.stage_intro_screen(stage, intro_arts.get(stage, "")))
+    sound.play("boss" if stage == len(STAGES) else "stage")
+    time.sleep(config.EFFECT_DELAY * 2.5)
+
+
+def show_title_reveal():
+    """타이틀 큰 글씨가 왼쪽부터 써지는 등장 연출"""
+    if config.EFFECT_DELAY <= 0:
+        return
+    sound.play("boot")
+    for step in range(1, 13):
+        if step == 1:
+            screen.console.clear()
+        else:
+            screen.console.control(Control.home())  # 지우지 않고 덮어써서 깜빡임을 줄인다
+        screen.console.print(menu.title_screen(reveal=step / 12))
+        time.sleep(0.06)
+
+
+def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0, intro_arts=None):
+    """4연전 한 판을 진행하고 (이겼는지, 결과 통계)를 돌려준다. intro_arts를 주면 스테이지마다 소개 카드를 보여 준다."""
     state = new_battle(monster_hp_rate)
     pilot = listener if isinstance(listener, AutoPilot) else None
     if pilot:
@@ -213,7 +244,13 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
         if config.EFFECT_DELAY <= 0:
             return False
         step = config.EFFECT_DELAY / 6  # hold 1 = 0.2초 (기본 EFFECT_DELAY 1.2 기준)
+        last = None
         for f in frames:
+            # 맞는 순간에 효과음 (몬스터 피격 / 내가 맞음). 같은 장면이 이어지면 한 번만
+            now = "hit" if f.hit else "damage" if f.player_hit else None
+            if now and now != last:
+                sound.play(now)
+            last = now
             draw(logs=logs, banner=f.banner, banner_style=f.style, art=f.art, art_style=f.art_style,
                  hit=f.hit, player_hit=f.player_hit, popup=f.popup, popup_style=f.popup_style,
                  shown=f.shown, frame=True)
@@ -229,6 +266,8 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
     def effect_width():
         return max(20, screen.console.width - 4)  # SPELL 칸 안쪽 폭 (테두리 2 + 여백 2)
 
+    if intro_arts is not None:
+        show_stage_intro(state.stage, intro_arts)
     while winner(state) is None:
         # 1. 영창
         # 배운 주문만 안내한다 (나머지는 상점에서 배운다)
@@ -260,6 +299,9 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
             f.shown = f.shown or before  # 결과 카드 전까지 게이지는 주문 전 값 그대로
         if spell_key and not log.startswith("[FAIL]"):
             frames += effects.result_frames(log, state.monster_name, before, after)
+            sound.play(sound.KIND_SOUNDS.get(SPELLS[spell_key].kind, "cast"))
+        else:
+            sound.play("fail")
         if not play(frames):
             if spell_key is None or log.startswith("[FAIL]"):
                 draw(logs=logs)
@@ -278,6 +320,8 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
             logs.append(f"[ OK ] cd {screen.room_path(state.stage)}")
             # 권한 상승 (docs/CONCEPT.md: 레벨업 = guest → user → admin → root). 다음 화면에 배너가 뜬다
             logs.append(f"[ OK ] PERMISSION GRANTED: {before} -> {screen.privilege_name(state.stage)}")
+            if intro_arts is not None:
+                show_stage_intro(state.stage, intro_arts)
             continue
 
         # 3. 몬스터 반격
@@ -290,6 +334,8 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
         for f in frames:
             f.shown = f.shown or before
         frames += effects.result_frames(log, name, before, snapshot())
+        if before["shield"] and not state.shield and state.player_hp == before["player_hp"]:
+            sound.play("block")  # 방화벽이 공격을 막았다
         if not play(frames):
             draw(logs=logs)
             time.sleep(config.EFFECT_DELAY)
@@ -303,20 +349,22 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
     return winner(state) == "player", stats
 
 
-def show_page(renderable, pilot=None, answer=""):
-    """전투 밖 화면을 보여 주고 키 입력 하나를 받는다. 자동 시연이면 잠깐 보여 준 뒤 answer를 고른 것으로 한다."""
+def show_page(renderable, pilot=None, answer="", hold=2):
+    """전투 밖 화면을 보여 주고 키 입력 하나를 받는다. 자동 시연이면 hold배만큼 보여 준 뒤 answer를 고른 것으로 한다."""
     screen.console.clear()
     screen.console.print(renderable)
     if pilot:
-        time.sleep(config.EFFECT_DELAY * 2)
+        time.sleep(config.EFFECT_DELAY * hold)
         return answer
     return input("> ").strip().lower()
 
 
 def play_mode(listener, arts, input_mode, monster_hp_rate):
-    """시연용 흐름: 오프닝 → 타이틀 → 전투 → 결과 → 타이틀. 자동 시연은 한 판 뒤 끝난다."""
+    """시연용 흐름: 오프닝 → 타이틀 → 미션 안내 → (스테이지 소개 → 전투) x4 → 결과 → 타이틀. 자동 시연은 한 판 뒤 끝난다."""
     pilot = listener if isinstance(listener, AutoPilot) else None
+    intro_arts = load_monster_arts(intro_art_lines())
     play_intro()
+    show_title_reveal()
     while True:
         key = show_page(menu.title_screen(demo=monster_hp_rate != 1.0, auto=pilot is not None), pilot, "")
         if key == "q":
@@ -325,8 +373,12 @@ def play_mode(listener, arts, input_mode, monster_hp_rate):
             show_page(menu.spell_list_screen(SPELLS))
         elif key == "":
             # 시연 중 실수로 다른 키를 눌러도 시작되지 않게 Enter만 받는다
+            sound.play("select")
+            if show_page(menu.mission_screen(auto=pilot is not None), pilot, "", hold=3) == "q":
+                continue
             won, stats = run_battle(listener, arts, input_mode, test_mode=False,
-                                    monster_hp_rate=monster_hp_rate)
+                                    monster_hp_rate=monster_hp_rate, intro_arts=intro_arts)
+            sound.play("victory" if won else "defeat")
             show_page(menu.result_screen(won, stats), pilot, "q")
             if pilot:
                 time.sleep(config.EFFECT_DELAY * 2)  # 결과 화면을 조금 더 보여 주고 끝낸다
@@ -341,12 +393,12 @@ def main():
                         help="시연용 빠른 모드: 몬스터 체력을 줄여 2분 안팎에 끝난다 (배율: DEMO_HP_RATE)")
     parser.add_argument("--auto", action="store_true",
                         help="자동 시연: 마이크 없이 컴퓨터가 혼자 한 판을 플레이하며 주문 연출을 보여 준다 "
-                             "(빠른 모드 체력, Ctrl+C로 종료)")
+                             "(AUTO_HP_RATE 체력, Ctrl+C로 종료)")
     args = parser.parse_args()
 
     maximize_window()
     input_mode = "keyboard" if args.test else "auto" if args.auto else config.INPUT_MODE
-    monster_hp_rate = config.DEMO_HP_RATE if args.demo or args.auto else 1.0
+    monster_hp_rate = config.AUTO_HP_RATE if args.auto else config.DEMO_HP_RATE if args.demo else 1.0
     arts = load_monster_arts()
 
     try:

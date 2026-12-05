@@ -7,6 +7,10 @@
 ## 전체 흐름 (`main.py`, 담당: 지환)
 
 ```
+(플레이 모드) 오프닝 → 타이틀(큰 글씨가 써지는 연출, 목표와 진행도) → menu.mission_screen() 미션 안내
+   ↓
+menu.stage_intro_screen(stage, 그림)  스테이지 시작 카드 (스테이지마다, LEVEL UP 뒤에도)
+   ↓
 listener.listen()            → 주문 key (예: "fireball") 또는 None  (--auto면 AutoPilot이 골라 줌)
    ↓
 player_turn(state, key)      → 전투 기록 문장 (state가 바뀜, key가 None이면 턴 넘김)
@@ -89,6 +93,8 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `show_frame(...)` | 인자는 `render`와 같음 | 연출 프레임: 지우지 않고 덮어써서 깜빡임 줄이기 |
 | `privilege_name(stage)` | → `"guest"` / `"user"` / `"admin"` / `"root"` | 스테이지별 권한 등급 |
 | `room_path(stage)` | → `"/home"` 등 | 스테이지 몬스터가 있는 경로 (`ui.screen.STAGE_PATHS`에서 읽음) |
+| `route_line(stage, cleared=0)` | → rich `Text` | 진행도 줄 `GOAL [v] /home -> [>] /tmp -> [ ] /var/log -> [ ] /root BOSS`. `cleared`는 쓰러뜨린 수 (0이면 `stage - 1`, -1이면 아무것도 안 깸). 전투 화면 ENEMY 칸 맨 위, 타이틀·스테이지 소개·결과 화면에 쓰임 |
+| `STAGE_PATHS`, `TRAIT_HINTS` | `dict[int, str]` | 스테이지별 경로(`/home` 등)와 몬스터 특징 문구 |
 | `monster_art_lines()` | → 줄 수 | 지금 창에서 몬스터 그림에 쓸 수 있는 줄 수. `main.py`가 그림 크기를 정할 때 씀 |
 
 `ui/effects.py` (주문·몬스터 연출. 화면을 그리지 않고 프레임 목록만 돌려줌)
@@ -106,11 +112,21 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 `ui/menu.py` (전투 밖 화면, 플레이 모드용)
 | 함수 | 인자 → 반환 | 설명 |
 |---|---|---|
-| `title_screen(demo=False, auto=False)` | → rich 렌더러블 | 타이틀(메인) 화면과 메뉴 안내. `demo=True`면 `DEMO`, `auto=True`면 `AUTO DEMO` 표시 |
+| `title_screen(demo=False, auto=False, reveal=None)` | → rich 렌더러블 | 타이틀(메인) 화면: 큰 글씨, 목표(`GOAL`), 진행도, 메뉴 안내. `demo=True`면 `DEMO`, `auto=True`면 `AUTO DEMO` 표시. `reveal`(0~1)을 주면 등장 연출용으로 큰 글씨를 그만큼만 보여 줌 |
+| `mission_screen(auto=False)` | → rich 렌더러블 | 시작 전 미션 안내: 목표, 4연전 표(경로, 몬스터, 특징, 처치 후 권한), 플레이 방법 4단계 |
+| `stage_intro_screen(stage, art="")` | → rich 렌더러블 | 스테이지 시작 카드: 큰 `STAGE n`, 진행도, `$ cd 경로`, 몬스터 이름과 그림, 특징. 4스테이지는 빨간 `WARNING: BOSS` |
 | `spell_list_screen(SPELLS)` | → rich 렌더러블 | 주문 목록 |
 | `level_up_screen(state, before, cards, total_stages, next_target="", selected=None)` | → rich 렌더러블 | 스테이지를 깬 뒤 LEVEL UP 화면: 권한 상승, 능력치 이전 -> 지금, 보상 카드(`get_reward_cards`), 다음 목적지. `selected`(0부터)를 주면 고른 카드를 강조. 외칠 말은 `CARD_WORDS` (`"one"`, `"two"`, `"three"`) |
-| `result_screen(won, stats)` | → rich 렌더러블 | 결과 화면. `stats`: `seconds`, `turns`, `spells`(Counter), `recognized`, `missed`, `stage`(예: `"3/4"`) |
+| `result_screen(won, stats)` | → rich 렌더러블 | 결과 화면 (이겼는지 한 줄 이야기와 진행도 포함). `stats`: `seconds`, `turns`, `spells`(Counter), `recognized`, `missed`, `stage`(예: `"3/4"`) |
 | `test_banner(state, input_mode)` | → rich 렌더러블 | 테스트 모드 화면 맨 위에 붙는 노란 줄 |
+
+`ui/sound.py` (효과음, Windows에서만 소리가 남)
+| 이름 | 설명 |
+|---|---|
+| `play(name)` | 효과음을 튼다 (기다리지 않음). `SOUNDS`에 있는 이름: `boot`, `select`, `stage`, `boss`, `cast`, `heal`, `shield`, `freeze`, `mana`, `fail`, `hit`, `damage`, `block`, `levelup`, `victory`, `defeat`. Windows가 아니거나 `SOUND=0`이거나 `EFFECT_DELAY=0`이면 아무것도 안 함 |
+| `KIND_SOUNDS` | 주문 종류(`Spell.kind`) → 효과음 이름 |
+
+소리는 코드로 합성해 처음 쓸 때 임시 폴더에 wav로 만듭니다 (소리 파일을 저장소에 넣지 않음).
 
 플레이 모드와 테스트 모드 흐름은 `main.py`가 정하고, ui는 화면만 만듭니다.
 
@@ -129,7 +145,9 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `STAGE_MONSTER_IMAGES` | - | `{1: slime.png, 2: goblin.png, 3: zombie.png, 4: dragon.png}`. 이 이름으로 그림 파일을 `assets/monsters/`에 넣으면 그 스테이지에 바로 나옵니다 |
 | `MONSTER_ART_WIDTH` | `MONSTER_ART_WIDTH` | `40` |
 | `EFFECT_DELAY` | `EFFECT_DELAY` | `1.2` (초) |
-| `DEMO_HP_RATE` | `DEMO_HP_RATE` | `0.4` (`--demo`, `--auto`일 때 몬스터 체력 배율) |
+| `DEMO_HP_RATE` | `DEMO_HP_RATE` | `0.4` (`--demo`일 때 몬스터 체력 배율) |
+| `AUTO_HP_RATE` | `AUTO_HP_RATE` | `0.3` (`--auto`일 때 몬스터 체력 배율, 2분 30초 안팎) |
+| `SOUND` | `SOUND` | `1` (효과음, `0`이면 끔) |
 | `VOICE_MIN_CONFIDENCE` | `VOICE_MIN_CONFIDENCE` | `0.4` (이보다 낮은 신뢰도는 버림, 0이면 끔) |
 | `VOICE_REJECT_UNKNOWN` | `VOICE_REJECT_UNKNOWN` | `1` (주문 옆에 모르는 말이 섞이면 버림, `0`이면 끔) |
 | `VOICE_TIMEOUT` | `VOICE_TIMEOUT` | `10` (초, 이 안에 주문이 인식되지 않으면 턴 넘김, 0이면 제한 없음) |
@@ -147,7 +165,8 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `python -m ascii_art.intro` | 부팅 오프닝이 한 줄씩 찍힘 |
 | `python -m ui.screen` | 가짜 값으로 그린 전투 화면과 주문 8종·몬스터 공격 연출이 차례로 재생됨 |
 | `python -m ui.effects` | 연출마다 프레임 수와 중간 프레임, 마지막에 `[ OK ] 모든 연출 프레임 생성 정상` |
-| `python -m ui.menu` | 타이틀, 주문 목록, 결과, LEVEL UP 화면, TEST MODE 줄 |
+| `python -m ui.menu` | 타이틀(등장 중·완성), 미션 안내, 스테이지 소개, 주문 목록, 결과(승리·패배), LEVEL UP 화면, TEST MODE 줄 |
+| `python -m ui.sound` | 효과음 이름이 하나씩 찍히며 소리가 차례로 남 (Windows) |
 | `python -m voice.recognizer` | 마이크에 "fireball"이라고 말하면 `인식 결과: fireball` |
 | `python -m voice.recognizer --devices` | 마이크 번호와 이름 목록 (`*`가 기본 마이크) |
 | `python -m voice.autopilot` | 화면 없이 자동 시연 두 판의 전투 기록, 마지막에 `[ OK ] 자동 시연 정상` |
