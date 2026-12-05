@@ -211,7 +211,11 @@ def result_screen(won, stats):
     table.add_column(style="bold bright_cyan")
     table.add_row("걸린 시간", f"{stats['seconds']:.0f}초")
     table.add_row("턴 수", str(stats["turns"]))
-    used = ", ".join(f"{key} {n}회" for key, n in stats["spells"].most_common()) or "-"
+    # 많이 쓴 4개만 보여 주고 나머지는 개수만 (한 줄에 들어가게)
+    common = stats["spells"].most_common()
+    used = ", ".join(f"{key} {n}회" for key, n in common[:4]) or "-"
+    if len(common) > 4:
+        used += f" 외 {len(common) - 4}종"
     table.add_row("사용한 주문", used)
     total = stats["recognized"] + stats["missed"]
     table.add_row("명령 인식", f"{stats['recognized']}/{total}회" if total else "-")
