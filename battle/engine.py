@@ -76,17 +76,6 @@ SHOP_SPELL_NUMBERS = {str(4 + i): key for i, key in
                       enumerate(k for k, s in SPELLS.items() if not s.starter)}
 
 
-def get_shop_options(state: BattleState) -> list[tuple[str, str]]:
-    """상점(패키지 저장소) 선택지: [(입력할 번호, 설명)]. 1~3은 스탯 강화, 4부터는 아직 안 배운 주문.
-    주문 번호는 배워도 바뀌지 않는다 (ice=4, meteor=5, focus=6, drain=7)."""
-    options = list(STAT_UPGRADES.items())
-    for number, key in SHOP_SPELL_NUMBERS.items():
-        if key not in state.known_spells:
-            spell = SPELLS[key]
-            options.append((number, f"{key} 설치 (MP {spell.mana_cost}) - {spell.desc}"))
-    return options
-
-
 # LEVEL UP: 몬스터를 쓰러뜨리면 자동으로 오르는 능력치와 회복량 (회복은 최대치까지만)
 LEVEL_UP_MAX_HP = 10
 LEVEL_UP_MAX_MP = 10
@@ -121,12 +110,6 @@ def get_reward_cards(state: BattleState) -> list[tuple[str, str, str]]:
     cards.append(("1", "공격 강화", "모든 공격 주문 데미지 +10"))
     cards.append(("3", "마력 강화", "힐 +15, 크리티컬 +15%, 최대 마나 +10"))
     return cards
-
-
-def get_upgrade_prompt() -> str:
-    """업그레이드 선택지를 한국어로 돌려준다. (스탯만, 주문까지 보려면 get_shop_options)"""
-    return "몬스터 처치! 강화할 것을 선택하세요: " + "  ".join(
-        f"[{key}] {label}" for key, label in STAT_UPGRADES.items())
 
 
 def advance_stage(state: BattleState) -> None:
@@ -273,31 +256,6 @@ def monster_turn(state: BattleState) -> str:
     return f"[WARN] {state.monster_name}의 {attack_name}: {damage} 데미지{leak}"
 
 
-def room_event(state: BattleState, kind: str) -> str:
-    """던전에서 전투가 아닌 방에 들어갔을 때의 효과. 상태를 바꾸고 기록 문장을 돌려준다.
-    kind: "spring"(백업 파일) / "treasure"(패치 파일)."""
-    if kind == "spring":
-        # 최대치를 넘지 않게, 실제로 오른 만큼만 기록한다
-        hp = min(40, state.player_max_hp - state.player_hp)
-        mp = min(30, state.player_max_mp - state.player_mp)
-        state.player_hp += hp
-        state.player_mp += mp
-        return (
-            f"[ OK ] 백업 파일 복원: 체력 +{hp}, 마나 +{mp} 복구 완료 "
-            f"(현재 HP: {state.player_hp}/{state.player_max_hp}, "
-            f"MP: {state.player_mp}/{state.player_max_mp})"
-        )
-    if kind == "treasure":
-        state.bonus_attack += 10
-        state.player_max_mp += 15
-        state.player_mp += 15
-        previous_crit = state.bonus_crit
-        state.bonus_crit = min(1.0, state.bonus_crit + 0.10)
-        crit_gain = round((state.bonus_crit - previous_crit) * 100)
-        return f"[ OK ] 패치 파일 적용: 주문 위력 +10, 최대 마나 +15, 치명타율 +{crit_gain}% 강화 완료"
-    raise ValueError(f"효과가 없는 방 종류: {kind}")
-
-
 def winner(state: BattleState):
     """승자를 돌려준다: "player"(마지막 스테이지 처치) / "monster" / 아직 진행 중이면 None.
     상태를 바꾸지 않는다. 중간 스테이지 처치는 state.awaiting_upgrade로 알 수 있다 (player_turn이 설정)."""
@@ -384,7 +342,6 @@ if __name__ == "__main__":
         )
 
     def choose_upgrade(choice):
-        print(get_upgrade_prompt())
         print(apply_upgrade(state, choice))
         print(
             f"[누적 스탯] 공격력 +{state.bonus_attack}, 힐량 +{state.bonus_heal}, "
@@ -461,9 +418,6 @@ if __name__ == "__main__":
     print(f"[마나 회복 확인] 몬스터 턴마다 마나 +{MP_REGEN}")
 
     shop.awaiting_upgrade = True
-    options = get_shop_options(shop)
-    print("[상점 선택지]", options)
-    assert [key for key, _ in options] == ["1", "2", "3", "4", "5", "6", "7"]
     print(apply_upgrade(shop, "4"))
     assert shop.known_spells[-1] == "ice" and shop.stage == 2
 
@@ -515,38 +469,3 @@ if __name__ == "__main__":
     assert "체력 +10, 마나 +10" in level_up(full)  # 가득 찬 상태면 늘어난 최대치만큼만 회복
     print("[LEVEL UP 확인] 최대치 증가, 회복 상한, 카드 순서 정상")
 
-    # 던전 방 효과
-    room = new_battle()
-    room.player_hp, room.player_mp = 50, 10
-    spring_log = room_event(room, "spring")
-    print("[백업 파일]", spring_log)
-    assert room.player_hp == 90 and room.player_mp == 40
-    assert spring_log == (
-        "[ OK ] 백업 파일 복원: 체력 +40, 마나 +30 복구 완료 "
-        "(현재 HP: 90/100, MP: 40/50)"
-    )
-
-    capped_spring_state = new_battle()
-    capped_spring_state.player_hp, capped_spring_state.player_mp = 90, 45
-    capped_spring_log = room_event(capped_spring_state, "spring")
-    print("[백업 파일 상한 확인]", capped_spring_log)
-    assert capped_spring_state.player_hp == 100 and capped_spring_state.player_mp == 50
-    assert "체력 +10, 마나 +5" in capped_spring_log  # 실제로 오른 만큼만 표시
-
-    patch_state = new_battle()
-    patch_state.player_mp = 20
-    patch_log = room_event(patch_state, "treasure")
-    print("[패치 파일]", patch_log)
-    assert patch_state.bonus_attack == 10
-    assert patch_state.player_max_mp == 65 and patch_state.player_mp == 35
-    assert patch_state.bonus_crit == 0.1
-    assert patch_log == (
-        "[ OK ] 패치 파일 적용: 주문 위력 +10, 최대 마나 +15, "
-        "치명타율 +10% 강화 완료"
-    )
-
-    capped_patch_state = new_battle()
-    capped_patch_state.bonus_crit = 0.95
-    room_event(capped_patch_state, "treasure")
-    assert capped_patch_state.bonus_crit == 1.0
-    print("[던전 방 확인] 백업 파일 회복량 clamp, 패치 파일 영구 강화 및 치명타 상한 정상")

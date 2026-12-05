@@ -8,7 +8,7 @@
 1. **요청받은 기능 하나만** 고친다. 요청하지 않은 파일을 새로 만들거나, 옮기거나, 이름을 바꾸지 않는다.
    - 폴더·파일 구조 변경은 지환(@jihwanqp1o) 담당이다. 구조 변경이 필요해 보이면 직접 바꾸지 말고 "지환과 상의하세요"라고 안내한다.
 2. **담당 모듈 밖의 파일은 고치지 않는다.** 다른 모듈 수정이 필요하면 그 담당자에게 요청하라고 안내한다.
-   - `voice/`, `world/`, `main.py`, `config.py`: 지환 / `battle/`: 석현 / `ascii_art/`: 태웅 / `ui/`: 수빈
+   - `voice/`, `main.py`, `config.py`: 지환 / `battle/`: 석현 / `ascii_art/`: 태웅 / `ui/`: 수빈
 3. **연결 규칙(아래 함수 이름·인자·반환값)을 바꾸지 않는다.** 함수 안쪽만 고친다. 자세한 내용은 `docs/INTERFACES.md`.
 4. 기존 코드의 이름 규칙, 주석 밀도(짧은 한국어 주석), 들여쓰기(공백 4칸)를 따른다.
 5. 경로나 설정 숫자를 코드에 직접 쓰지 않는다. `config.py`의 값을 쓰거나 거기에 추가하도록 안내한다.
@@ -29,7 +29,6 @@
   - battle은 print하지 않는다
 - `voice.recognizer`: `VoiceListener(model_path, SPELLS, min_confidence=..., reject_unknown=..., device=..., timeout=..., on_status=...).listen(choices=None)`, `KeyboardListener(SPELLS).listen(choices=None)` → 주문 key 또는 None (`choices={말: key}`를 주면 그 말만 들음, LEVEL UP 카드 one/two/three용)
 - `voice.autopilot`: `AutoPilot(SPELLS, on_status=None, speak_delay=0.08)` (자동 시연 `--auto`). `listen()` 모양이 같고, `pilot.state`를 보고 주문을 고른다. `listen(choices)`면 새 주문 카드를 먼저 고른다
-- `world.dungeon`: `ROOMS`(스테이지별 경로 이름, `ui.screen.room_path(stage)`가 읽음). 갈림길 이동은 게임 흐름에서 뺐다 (LEVEL UP 화면으로 바뀜)
 - 몬스터 그림: 스테이지별 파일 이름은 `config.STAGE_MONSTER_IMAGES` (`assets/monsters/slime.png`, `goblin.png`, `zombie.png`, `dragon.png`). 파일만 넣으면 `main.py`가 연결하고, 없으면 슬라임 그림으로 대신 보여 준다
 - `ascii_art.monster.image_to_ascii(path, width=40) -> str`, `ascii_art.spell_text.spell_banner(text) -> str` (영어만), `ascii_art.intro.boot_lines() -> list[(str, float)]`
 - `ui.screen.render(state, monster_art, banner=None, logs=(), hit=False, prompt="", banner_style=None, art_style=None, player_hit=False, popup=None, popup_style=None)`, `ui.screen.show(...)`·`ui.screen.show_frame(...)` 같은 인자, `ui.screen.privilege_name(stage) -> "guest" | "user" | "admin" | "root"`, `ui.screen.room_path(stage) -> "/home" 등`, `ui.screen.monster_art_lines() -> 줄 수`. 화면 글자에 ■ █ ╔ ─ → · 같은 문자를 쓰지 않는다 (한국어 콘솔에서 두 칸으로 그려져 테두리가 밀림). `\` 도 쓰지 않는다 (한국어 콘솔 글꼴이 ₩로 그림)

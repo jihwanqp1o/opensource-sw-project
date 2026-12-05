@@ -41,7 +41,6 @@ jobs:
           python -m ui.effects
           python -m ui.menu
           python -m ascii_art.intro
-          python -m world.dungeon
           python -m voice.autopilot
 
       - name: 게임 전체 실행 (테스트 모드)

@@ -40,13 +40,10 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `new_battle(monster_hp_rate=1.0)` | → `BattleState` | 1스테이지부터 시작하는 새 전투 상태. `monster_hp_rate`로 모든 몬스터 체력을 줄임 (시연 모드 0.4) |
 | `player_turn(state, spell_key)` | → `str` | 주문 효과 적용, 기록 문장 반환. `spell_key`가 `None`이거나 없는 주문이면 턴을 넘기는 문장 반환. 중간 스테이지 몬스터를 쓰러뜨리면 `state.awaiting_upgrade = True` |
 | `monster_turn(state)` | → `str` | 몬스터 반격, 기록 문장 반환 |
-| `get_shop_options(state)` | → `list[(번호, 설명)]` | 상점 선택지. `"1"`~`"3"` 스탯 강화, `"4"`~`"7"` 아직 안 배운 주문 (번호 고정: `SHOP_SPELL_NUMBERS`) |
 | `level_up(state)` | → `str` | 중간 스테이지 처치 뒤 자동 보상: 최대 체력·마나 +10, 체력 +40·마나 +30 회복(최대치까지). `awaiting_upgrade`가 아니면 `ValueError`. 보상 카드보다 먼저 부름 |
 | `get_reward_cards(state)` | → `list[(값, 제목, 설명)]` | LEVEL UP 보상 카드 3장: 아직 안 배운 첫 주문(ice → meteor → focus → drain), 공격 강화(`"1"`), 마력 강화(`"3"`). 값은 `apply_upgrade`에 그대로 넘김 |
 | `apply_upgrade(state, choice)` | → `str` | 스탯 강화 또는 주문 설치(번호나 주문 이름) 후 다음 스테이지로. 없는 선택·이미 배운 주문이면 `ValueError` |
-| `get_upgrade_prompt()` | → `str` | 스탯 강화 선택지 문장 (예전 방식, 주문까지 보려면 `get_shop_options`) |
 | `winner(state)` | → `"player"` / `"monster"` / `None` | 승부 판정. 상태를 바꾸지 않음. 마지막 스테이지를 깨야 `"player"` |
-| `room_event(state, kind)` | → `str` | 던전의 전투가 아닌 방 효과. `kind`는 `"spring"`(회복 샘) / `"treasure"`(보물). 상태를 바꾸고 기록 문장 반환. 회복 샘: 체력 +40·마나 +30 (최대치까지), 보물: 주문 위력 +10·최대 마나 +15·크리티컬 +10% |
 
 `BattleState`에 반드시 있어야 하는 필드 (UI가 읽음):
 `monster_name, player_hp, player_max_hp, player_mp, player_max_mp, monster_hp, monster_max_hp, shield, turn, stage, awaiting_upgrade, bonus_attack, bonus_heal, bonus_crit, known_spells, monster_frozen`
@@ -54,21 +51,6 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 마나 규칙: 주문을 쓰면 `mana_cost`만큼 줄고, 몬스터 턴마다 `MP_REGEN`(10) 회복. 모자라거나 안 배운 주문이면 `player_turn`이 `[FAIL]` 문장을 돌려주고 턴이 넘어감.
 
 규칙: battle은 **화면에 출력하지 않습니다** (`print` 금지, 단독 실행 테스트 제외).
-
-## world — 던전 지도 (담당: 지환)
-
-`world/dungeon.py`. 방과 갈림길 연결만 정하고, 화면 출력과 전투 계산은 하지 않습니다.
-
-| 이름 | 모양 | 설명 |
-|---|---|---|
-| `Room` | `key, kind, name, exits, stage` | `kind`는 `"monster"` / `"spring"` / `"treasure"` / `"boss"`, `name`은 화면에 보이는 경로(예: `"/home"`), `exits`는 `{방향: 다음 방 key}`, 몬스터 방이면 `stage` 번호 |
-| `ROOMS`, `START` | `dict[str, Room]`, `"home"` | 전체 지도와 첫 방 (1스테이지 몬스터 방) |
-| `KIND_LABELS` | `dict[str, str]` | 방 종류 → 한글 이름 (예: `"spring"` → `"백업 파일 (회복 샘)"`) |
-| `DIRECTION_PHRASES` | `dict[str, str]` | 인식할 말 → 방향 (`left`, `right`, `forward`, `straight`→`forward`) |
-| `get_room(key)` | → `Room` | |
-| `exits(key)` | → `list[(방향, Room)]` | 그 방에서 갈 수 있는 길 |
-| `move(key, direction)` | → 방 key 또는 `None` | 그 방향으로 길이 없으면 `None` |
-| `check_map()` | → 길 목록 | 모든 길에서 몬스터가 1→2→3→4스테이지 순서로 나오는지 확인. 방을 바꾸면 `python -m world.dungeon`으로 확인 |
 
 ## voice — 음성 주문 인식 (담당: 지환)
 
@@ -106,7 +88,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `show(...)` | 인자는 `render`와 같음 | 화면 지우고 그리기 |
 | `show_frame(...)` | 인자는 `render`와 같음 | 연출 프레임: 지우지 않고 덮어써서 깜빡임 줄이기 |
 | `privilege_name(stage)` | → `"guest"` / `"user"` / `"admin"` / `"root"` | 스테이지별 권한 등급 |
-| `room_path(stage)` | → `"/home"` 등 | 스테이지 몬스터가 있는 경로 (`world.dungeon.ROOMS`에서 읽음) |
+| `room_path(stage)` | → `"/home"` 등 | 스테이지 몬스터가 있는 경로 (`ui.screen.STAGE_PATHS`에서 읽음) |
 | `monster_art_lines()` | → 줄 수 | 지금 창에서 몬스터 그림에 쓸 수 있는 줄 수. `main.py`가 그림 크기를 정할 때 씀 |
 
 `ui/effects.py` (주문·몬스터 연출. 화면을 그리지 않고 프레임 목록만 돌려줌)
@@ -127,10 +109,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `title_screen(demo=False, auto=False)` | → rich 렌더러블 | 타이틀(메인) 화면과 메뉴 안내. `demo=True`면 `DEMO`, `auto=True`면 `AUTO DEMO` 표시 |
 | `spell_list_screen(SPELLS)` | → rich 렌더러블 | 주문 목록 |
 | `level_up_screen(state, before, cards, total_stages, next_target="", selected=None)` | → rich 렌더러블 | 스테이지를 깬 뒤 LEVEL UP 화면: 권한 상승, 능력치 이전 -> 지금, 보상 카드(`get_reward_cards`), 다음 목적지. `selected`(0부터)를 주면 고른 카드를 강조. 외칠 말은 `CARD_WORDS` (`"one"`, `"two"`, `"three"`) |
-| `upgrade_screen(state, options, total_stages)` | → rich 렌더러블 | 예전 상점 화면 (지금 게임 흐름에서는 쓰지 않음) |
 | `result_screen(won, stats)` | → rich 렌더러블 | 결과 화면. `stats`: `seconds`, `turns`, `spells`(Counter), `recognized`, `missed`, `stage`(예: `"3/4"`) |
-| `fork_screen(room, exits, path, art="")` | → rich 렌더러블 | 던전 갈림길 (지금 게임 흐름에서는 쓰지 않음, LEVEL UP 화면으로 바뀜) |
-| `room_screen(room, log, art="")` | → rich 렌더러블 | 회복 샘·보물 방 (지금 게임 흐름에서는 쓰지 않음) |
 | `test_banner(state, input_mode)` | → rich 렌더러블 | 테스트 모드 화면 맨 위에 붙는 노란 줄 |
 
 플레이 모드와 테스트 모드 흐름은 `main.py`가 정하고, ui는 화면만 만듭니다.
@@ -149,10 +128,8 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `MONSTER_IMAGE_DIR` | `MONSTER_IMAGE_DIR` | `assets/monsters` |
 | `STAGE_MONSTER_IMAGES` | - | `{1: slime.png, 2: goblin.png, 3: zombie.png, 4: dragon.png}`. 이 이름으로 그림 파일을 `assets/monsters/`에 넣으면 그 스테이지에 바로 나옵니다 |
 | `MONSTER_ART_WIDTH` | `MONSTER_ART_WIDTH` | `40` |
-| `ROOM_ART_WIDTH` | `ROOM_ART_WIDTH` | `30` (던전 방 그림 폭) |
 | `EFFECT_DELAY` | `EFFECT_DELAY` | `1.2` (초) |
 | `DEMO_HP_RATE` | `DEMO_HP_RATE` | `0.4` (`--demo`, `--auto`일 때 몬스터 체력 배율) |
-| `ROOM_IMAGE_DIR`, `ROOM_IMAGES` | `ROOM_IMAGE_DIR` | `assets/rooms`, `{fork: fork.png, spring: spring.png, treasure: treasure.png}`. 파일이 없으면 그림 없이 글자만 (#41) |
 | `VOICE_MIN_CONFIDENCE` | `VOICE_MIN_CONFIDENCE` | `0.4` (이보다 낮은 신뢰도는 버림, 0이면 끔) |
 | `VOICE_REJECT_UNKNOWN` | `VOICE_REJECT_UNKNOWN` | `1` (주문 옆에 모르는 말이 섞이면 버림, `0`이면 끔) |
 | `VOICE_TIMEOUT` | `VOICE_TIMEOUT` | `10` (초, 이 안에 주문이 인식되지 않으면 턴 넘김, 0이면 제한 없음) |
@@ -170,8 +147,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `python -m ascii_art.intro` | 부팅 오프닝이 한 줄씩 찍힘 |
 | `python -m ui.screen` | 가짜 값으로 그린 전투 화면과 주문 8종·몬스터 공격 연출이 차례로 재생됨 |
 | `python -m ui.effects` | 연출마다 프레임 수와 중간 프레임, 마지막에 `[ OK ] 모든 연출 프레임 생성 정상` |
-| `python -m ui.menu` | 타이틀, 주문 목록, 결과, 상점, 갈림길, 회복 샘 화면, TEST MODE 줄 |
-| `python -m world.dungeon` | 방 목록과 길 8가지, `모두 4스테이지 순서대로 보스 방에서 끝남` |
+| `python -m ui.menu` | 타이틀, 주문 목록, 결과, LEVEL UP 화면, TEST MODE 줄 |
 | `python -m voice.recognizer` | 마이크에 "fireball"이라고 말하면 `인식 결과: fireball` |
 | `python -m voice.recognizer --devices` | 마이크 번호와 이름 목록 (`*`가 기본 마이크) |
 | `python -m voice.autopilot` | 화면 없이 자동 시연 두 판의 전투 기록, 마지막에 `[ OK ] 자동 시연 정상` |
