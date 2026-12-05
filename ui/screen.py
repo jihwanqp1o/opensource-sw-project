@@ -10,6 +10,7 @@ from rich.text import Text
 
 from battle.engine import STAGES
 from battle.spells import SPELLS
+from world.dungeon import ROOMS
 
 console = Console(force_terminal=True, legacy_windows=False)
 
@@ -53,7 +54,7 @@ LOG_LINES = 3
 
 
 def _privilege_name(level):
-    """숫자 레벨을 터미널 권한 이름으로 바꾼다."""
+    """스테이지(권한 레벨)를 터미널 권한 이름으로 바꾼다. 몬스터를 쓰러뜨릴 때마다 한 단계 오른다."""
     if level <= 1:
         return "guest"
     if level == 2:
@@ -84,6 +85,25 @@ def _mana_cost_text(state):
     if row:
         rows.append(row)
     return rows
+
+
+def _room_path(stage):
+    """스테이지의 몬스터 방 경로 (예: 3 → /var/log). 프롬프트에 현재 위치로 쓴다."""
+    for room in ROOMS.values():
+        if room.stage == stage:
+            return room.name
+    return "~"
+
+
+def _action_lines(prompt, privilege, stage):
+    """main.py가 준 안내를 터미널 프롬프트 모양으로 바꾼다.
+    첫 줄의 스테이지와 주문 목록은 다른 칸에 있으니 "주문을 외치세요"만 남기고, 둘째 줄부터(비상 입력 안내 등)는 그대로 둔다."""
+    lines = (prompt or "").split("\n")
+    first = lines[0]
+    if first.startswith("STAGE "):
+        first = first.split(" | ", 1)[-1].split(":", 1)[0]
+    head = f"{privilege}@voice-shell:{_room_path(stage)}$ {first or '주문을 외치세요'}"
+    return [head, *lines[1:]]
 
 
 def _has_experience(state):
@@ -133,8 +153,8 @@ def _compact_monster_art(monster_art, max_lines):
 def render(state, monster_art, banner=None, logs=(), hit=False, prompt=""):
     """전투 상태를 Rich 렌더러블로 만든다."""
     logs = list(logs)
-    privilege = _privilege_name(getattr(state, "level", 1))
     stage = getattr(state, "stage", 1)
+    privilege = _privilege_name(stage)
     terminal_result = None
     if state.player_hp <= 0:
         terminal_result = "SEGMENTATION FAULT"
@@ -153,15 +173,11 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt=""):
         banner_style = "bold bright_red" if hit else "bold bright_green"
 
     cost_rows = _mana_cost_text(state)
-    action_prompt = (
-        f"{privilege}@voice-shell:/home$ 주문을 외치세요"
-        if not prompt or prompt.startswith("STAGE ")
-        else f"{privilege}@voice-shell:/home$ {prompt}"
-    )
+    action_lines = _action_lines(prompt, privilege, stage)
     spell_height = SPELL_LINES + 2 if banner_text else 3
     monster_art = _compact_monster_art(
         monster_art,
-        _art_line_budget(state, spell_height, len(cost_rows) + 1),
+        _art_line_budget(state, spell_height, len(cost_rows) + len(action_lines)),
     )
     monster = Panel(
         Text(monster_art, style="bold bright_red" if hit else "bright_green",
@@ -269,8 +285,10 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt=""):
         padding=(0, 1),
     )
     prompt_lines = [
-        Text(action_prompt, style="bold bright_green", justify="center",
+        Text(action_lines[0], style="bold bright_green", justify="center",
              no_wrap=True, overflow="crop"),
+        *(Text(line, style="bright_cyan", justify="center", no_wrap=True, overflow="crop")
+          for line in action_lines[1:]),
     ]
     for row in cost_rows:
         prompt_lines.append(row)

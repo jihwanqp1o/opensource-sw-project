@@ -17,11 +17,10 @@ SUBTITLE = "터미널 속 마법사"
 TAGLINE = "키보드가 고장 난 낡은 터미널. 목소리로 명령을 외쳐 시스템을 복구하세요."
 GREEN = "bright_green"
 FRAME_WIDTH = 92
-FRAME_HEIGHT = 32
 
 
 def _frame(content, title, border_style=GREEN, subtitle=None):
-    """화면을 비우고 고정 너비 프레임을 중앙에 배치한다."""
+    """화면을 비우고 고정 너비 프레임을 중앙에 배치한다. 높이는 내용만큼 (고정하면 방 그림과 안내가 잘린다)."""
     console.clear()
     panel = Panel(
         content,
@@ -30,7 +29,6 @@ def _frame(content, title, border_style=GREEN, subtitle=None):
         border_style=border_style,
         box=box.DOUBLE,
         width=FRAME_WIDTH,
-        height=FRAME_HEIGHT,
         padding=(1, 3),
     )
     return Align.center(panel, vertical="middle")
@@ -258,8 +256,12 @@ def room_screen(room, log, art=""):
         else:
             art = "      .-====-.\n     /  BUG   \\\n     | (x  x) |\n      '------'"
 
-    message = log[len("[ OK ]"):].lstrip() if log.startswith("[ OK ]") else log
-    log_text = Text("[ OK ] ", style=f"bold {GREEN}")
+    # 받은 문장의 태그([ OK ]/[WARN]/[FAIL])를 그대로 쓰고 색만 입힌다
+    tag_match = re.match(r"(\[[^\]]*\])\s*", log)
+    tag = tag_match.group(1) if tag_match else ""
+    message = log[tag_match.end():] if tag_match else log
+    tag_color = {"[WARN]": "yellow", "[FAIL]": "bright_red"}.get(tag, GREEN)
+    log_text = Text(f"{tag} " if tag else "", style=f"bold {tag_color}")
     message_start = len(log_text)
     log_text.append(message, style="white")
     for match in re.finditer(r"(?:체력|마나)\s*[+-]?\d+|[+-]\d+", message):
