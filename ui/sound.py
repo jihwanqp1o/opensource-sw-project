@@ -8,6 +8,7 @@ import random
 import struct
 import tempfile
 import wave
+import zlib
 from pathlib import Path
 
 import config
@@ -24,6 +25,8 @@ VOLUME = 0.22
 SOUNDS = {
     "boot": [("square", 523, 523, 70), ("square", 659, 659, 70), ("square", 784, 784, 70), ("square", 1047, 1047, 200)],
     "select": [("square", 988, 988, 50), ("square", 1319, 1319, 90)],
+    "ok": [("square", 1319, 1319, 40)],
+    "error": [("square", 220, 220, 90), ("rest", 0, 0, 30), ("square", 220, 220, 90)],
     "stage": [("square", 440, 440, 90), ("rest", 0, 0, 40), ("square", 660, 660, 160)],
     "boss": [("square", 620, 620, 160), ("square", 420, 420, 160)] * 3,
     "cast": [("square", 300, 1200, 180)],
@@ -76,7 +79,8 @@ def _file(name):
     if _folder is None:
         _folder = Path(tempfile.gettempdir()) / "voice_shell_sounds"
         _folder.mkdir(exist_ok=True)
-    path = _folder / f"{name}.wav"
+    # 소리 모양을 바꾸면 이름도 바뀌게 내용의 체크섬을 붙인다 (예전 임시 파일을 다시 쓰지 않게)
+    path = _folder / f"{name}-{zlib.crc32(repr((RATE, VOLUME, SOUNDS[name])).encode()):08x}.wav"
     if not path.is_file():
         data = b"".join(struct.pack("<h", int(v * VOLUME * 32767)) for v in _samples(SOUNDS[name]))
         with wave.open(str(path), "wb") as wav:
@@ -85,6 +89,17 @@ def _file(name):
             wav.setframerate(RATE)
             wav.writeframes(data)
     return path
+
+
+def prepare():
+    """모든 효과음 파일을 미리 만들어 둔다. 전투 중 처음 틀 때 멈칫하지 않게 게임 시작 때 부른다."""
+    if winsound is None or not config.SOUND or config.EFFECT_DELAY <= 0:
+        return
+    for name in SOUNDS:
+        try:
+            _file(name)
+        except OSError:
+            return  # 임시 폴더에 못 쓰면 소리 없이 진행
 
 
 def play(name):

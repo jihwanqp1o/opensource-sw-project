@@ -148,6 +148,11 @@ def play_intro(lines=None):
     screen.console.print("")
     for line, delay in lines or boot_lines():
         screen.console.print(line)
+        # 로그 줄마다 짧은 소리: 실패는 경고음, 성공은 확인음
+        if "[FAIL]" in line:
+            sound.play("error")
+        elif "[ OK ]" in line:
+            sound.play("ok")
         end = time.monotonic() + delay
         while time.monotonic() < end:
             if msvcrt and msvcrt.kbhit():
@@ -423,6 +428,7 @@ def main():
     args = parser.parse_args()
 
     maximize_window()
+    sound.prepare()
     input_mode = "keyboard" if args.test else "auto" if args.auto else config.INPUT_MODE
     monster_hp_rate = config.AUTO_HP_RATE if args.auto else config.DEMO_HP_RATE if args.demo else 1.0
     arts = load_monster_arts()

@@ -125,8 +125,9 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 `ui/sound.py` (효과음, Windows에서만 소리가 남)
 | 이름 | 설명 |
 |---|---|
-| `play(name)` | 효과음을 튼다 (기다리지 않음). `SOUNDS`에 있는 이름: `boot`, `select`, `stage`, `boss`, `cast`, `heal`, `shield`, `freeze`, `mana`, `fail`, `hit`, `damage`, `block`, `levelup`, `victory`, `defeat`. Windows가 아니거나 `SOUND=0`이거나 `EFFECT_DELAY=0`이면 아무것도 안 함 |
+| `play(name)` | 효과음을 튼다 (기다리지 않음). `SOUNDS`에 있는 이름: `boot`, `select`, `ok`, `error`, `stage`, `boss`, `cast`, `heal`, `shield`, `freeze`, `mana`, `fail`, `hit`, `damage`, `block`, `levelup`, `victory`, `defeat`. Windows가 아니거나 `SOUND=0`이거나 `EFFECT_DELAY=0`이면 아무것도 안 함 |
 | `KIND_SOUNDS` | 주문 종류(`Spell.kind`) → 효과음 이름 |
+| `prepare()` | 모든 효과음 파일을 미리 만든다 (게임 시작 때 한 번) |
 
 소리는 코드로 합성해 처음 쓸 때 임시 폴더에 wav로 만듭니다 (소리 파일을 저장소에 넣지 않음).
 

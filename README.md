@@ -137,7 +137,7 @@ pip install -r requirements.txt
 | `python -m ui.screen` | 가짜 값으로 그린 전투 화면, 이어서 주문 8종과 몬스터 공격 연출이 차례로 재생됨 |
 | `python -m ui.effects` | 연출마다 프레임 수와 중간 프레임, 마지막에 `[ OK ] 모든 연출 프레임 생성 정상` |
 | `python -m ui.menu` | 타이틀, 미션 안내, 스테이지 소개, 주문 목록, 결과, LEVEL UP 화면, TEST MODE 줄 |
-| `python -m ui.sound` | 효과음 16가지가 차례로 남 (Windows, 소리를 끄려면 `SOUND=0`) |
+| `python -m ui.sound` | 효과음 18가지가 차례로 남 (Windows, 소리를 끄려면 `SOUND=0`) |
 | `python -m voice.autopilot` | 화면 없이 자동 시연 두 판(전체 체력, 빠른 모드)의 전투 기록, 마지막에 `[ OK ] 자동 시연 정상` |
 | `python -m voice.recognizer` | "fireball"이라고 말하면 `인식 결과: fireball` |
 | `python -m voice.recognizer --devices` | 마이크 번호 목록 (`*`가 기본 마이크) |
