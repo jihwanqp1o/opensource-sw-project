@@ -119,7 +119,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `stage_intro_screen(stage, art="")` | → rich 렌더러블 | 스테이지 시작 카드: 큰 `STAGE n`, 진행도, `$ cd 경로`, 몬스터 이름과 그림, 특징. 4스테이지는 빨간 `WARNING: BOSS` |
 | `spell_list_screen(SPELLS)` | → rich 렌더러블 | 주문 목록 |
 | `level_up_screen(state, before, cards, total_stages, next_target="", selected=None)` | → rich 렌더러블 | 스테이지를 깬 뒤 LEVEL UP 화면: 권한 상승, 능력치 이전 -> 지금, 보상 카드(`get_reward_cards`), 다음 목적지. `selected`(0부터)를 주면 고른 카드를 강조. 외칠 말은 `CARD_WORDS` (`"one"`, `"two"`, `"three"`) |
-| `result_screen(won, stats)` | → rich 렌더러블 | 결과 화면 (이겼는지 한 줄 이야기와 진행도 포함). `stats`: `seconds`, `turns`, `spells`(Counter), `recognized`, `missed`, `stage`(예: `"3/4"`) |
+| `result_screen(won, stats)` | → rich 렌더러블 | 결과 화면 (이겼는지 한 줄 이야기와 진행도 포함). `stats`: `seconds`, `turns`(내가 명령한 횟수), `spells`(Counter), `recognized`, `missed`, `stage`(예: `"3/4"`), `hp_left`(예: `"70/130"`), `rank`(`"S"`~`"C"`, `main.rank()`가 계산: 이기면 인식률·남은 체력으로 S/A/B, 지면 C) |
 | `test_banner(state, input_mode)` | → rich 렌더러블 | 테스트 모드 화면 맨 위에 붙는 노란 줄 |
 
 `ui/sound.py` (효과음, Windows에서만 소리가 남)

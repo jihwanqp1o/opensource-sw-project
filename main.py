@@ -212,6 +212,22 @@ def show_title_reveal():
         time.sleep(0.06)
 
 
+# 결과 랭크 기준: (랭크, 최소 인식률, 최소 남은 체력 비율). 위에서부터 처음 맞는 것. 지면 C
+RANKS = (("S", 0.9, 0.5), ("A", 0.75, 0.25), ("B", 0.0, 0.0))
+
+
+def rank(won, recognized, missed, hp, max_hp):
+    """결과 화면의 랭크. 이기면 명령 인식률과 남은 체력으로 S/A/B, 지면 C."""
+    if not won:
+        return "C"
+    total = recognized + missed
+    rate = recognized / total if total else 0
+    for name, min_rate, min_hp in RANKS:
+        if rate >= min_rate and hp >= max_hp * min_hp:
+            return name
+    return "B"
+
+
 def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0, intro_arts=None):
     """4연전 한 판을 진행하고 (이겼는지, 결과 통계)를 돌려준다. intro_arts를 주면 스테이지마다 소개 카드를 보여 준다."""
     state = new_battle(monster_hp_rate)
@@ -350,8 +366,11 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0, intro
             time.sleep(config.EFFECT_DELAY)
 
     stats["seconds"] = time.monotonic() - start
-    stats["turns"] = state.turn
+    stats["turns"] = stats["recognized"] + stats["missed"]  # 내가 명령한 횟수 (state.turn은 몬스터 차례에만 오른다)
     stats["stage"] = f"{state.stage}/{len(STAGES)}"
+    stats["hp_left"] = f"{max(0, state.player_hp)}/{state.player_max_hp}"
+    stats["rank"] = rank(winner(state) == "player", stats["recognized"], stats["missed"],
+                         state.player_hp, state.player_max_hp)
     return winner(state) == "player", stats
 
 

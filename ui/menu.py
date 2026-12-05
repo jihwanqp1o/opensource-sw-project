@@ -179,6 +179,28 @@ def spell_list_screen(spells):
     ), "[bold bright_green] 주문 목록 | SPELL INDEX [/]")
 
 
+# 랭크별 색과 한마디 (기준은 main.py의 RANKS)
+RANK_STYLES = {
+    "S": ("bright_yellow", "완벽한 영창! 전설의 관리자"),
+    "A": ("bright_green", "훌륭해요. 거의 다 한 번에 알아들었어요"),
+    "B": ("bright_cyan", "복구 성공! 더 또렷하게 외치면 S도 가능"),
+    "C": ("bright_red", "다음에는 heal 과 shield 를 섞어 보세요"),
+}
+
+
+def _rank_rows(grade):
+    """결과 화면의 큰 RANK 글씨와 한마디. grade가 없으면 빈 목록."""
+    if not grade:
+        return []
+    color, comment = RANK_STYLES.get(grade, ("white", ""))
+    return [
+        Text(""),
+        Align.center(Text(spell_banner(f"RANK {grade}"), style=f"bold {color}")),
+        Align.center(Text(comment, style=f"bold {color}")),
+        Align.center(Text("S: 인식률 90% + 체력 50% 이상 / A: 인식률 75% + 체력 25% 이상", style="dim white")),
+    ]
+
+
 def result_screen(won, stats):
     """전투 결과. stats: 걸린 초, 턴 수, 주문별 사용 횟수, 인식 성공·실패 횟수"""
     headline = "SYSTEM RESTORED" if won else "SEGMENTATION FAULT"
@@ -189,10 +211,16 @@ def result_screen(won, stats):
     table.add_column(style="bold bright_cyan")
     table.add_row("걸린 시간", f"{stats['seconds']:.0f}초")
     table.add_row("턴 수", str(stats["turns"]))
-    used = ", ".join(f"{key} {n}회" for key, n in stats["spells"].most_common()) or "-"
+    # 많이 쓴 4개만 보여 주고 나머지는 개수만 (한 줄에 들어가게)
+    common = stats["spells"].most_common()
+    used = ", ".join(f"{key} {n}회" for key, n in common[:4]) or "-"
+    if len(common) > 4:
+        used += f" 외 {len(common) - 4}종"
     table.add_row("사용한 주문", used)
     total = stats["recognized"] + stats["missed"]
     table.add_row("명령 인식", f"{stats['recognized']}/{total}회" if total else "-")
+    if "hp_left" in stats:
+        table.add_row("남은 체력", stats["hp_left"])
 
     stage_line = (
         Align.center(Text(f"도달 스테이지   {stats['stage']}", style=f"bold {GREEN}"))
@@ -209,6 +237,7 @@ def result_screen(won, stats):
         Text(""),
         *([stage_line] if stage_line else []),
         Align.center(table),
+        *_rank_rows(stats.get("rank")),
         Align.center(Text("[Enter] 타이틀로", style="bold bright_cyan")),
     ), f"[bold {color}] SYSTEM REPORT [/]", border_style=color)
 
@@ -304,9 +333,9 @@ if __name__ == "__main__":
         spell_list_screen(SPELLS),
         result_screen(True, {"seconds": 83, "turns": 5, "recognized": 5, "missed": 1,
                              "spells": Counter(fireball=3, shield=1, heal=1),
-                             "stage": "4/4"}),
+                             "stage": "4/4", "hp_left": "70/130", "rank": "A"}),
         result_screen(False, {"seconds": 40, "turns": 4, "recognized": 3, "missed": 1,
-                              "spells": Counter(fireball=3), "stage": "2/4"}),
+                              "spells": Counter(fireball=3), "stage": "2/4", "rank": "C"}),
     ]
     previews.append(level_up_screen(
         SimpleNamespace(stage=1, monster_name="슬라임", player_max_hp=110, player_hp=90,
