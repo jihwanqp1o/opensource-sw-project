@@ -87,6 +87,42 @@ def get_shop_options(state: BattleState) -> list[tuple[str, str]]:
     return options
 
 
+# LEVEL UP: 몬스터를 쓰러뜨리면 자동으로 오르는 능력치와 회복량 (회복은 최대치까지만)
+LEVEL_UP_MAX_HP = 10
+LEVEL_UP_MAX_MP = 10
+LEVEL_UP_HEAL = 40
+LEVEL_UP_MANA = 30
+
+
+def level_up(state: BattleState) -> str:
+    """중간 스테이지 몬스터를 쓰러뜨린 뒤의 자동 보상: 최대 체력·마나가 오르고 체력·마나를 회복한다.
+    보상 카드(get_reward_cards → apply_upgrade)보다 먼저 부른다."""
+    if not state.awaiting_upgrade:
+        raise ValueError("몬스터 처치 후에만 레벨업할 수 있습니다.")
+    state.player_max_hp += LEVEL_UP_MAX_HP
+    state.player_max_mp += LEVEL_UP_MAX_MP
+    hp = min(LEVEL_UP_HEAL, state.player_max_hp - state.player_hp)
+    mp = min(LEVEL_UP_MANA, state.player_max_mp - state.player_mp)
+    state.player_hp += hp
+    state.player_mp += mp
+    return (f"[ OK ] LEVEL UP: 최대 체력 +{LEVEL_UP_MAX_HP}, 최대 마나 +{LEVEL_UP_MAX_MP}, "
+            f"체력 +{hp}, 마나 +{mp} 회복")
+
+
+def get_reward_cards(state: BattleState) -> list[tuple[str, str, str]]:
+    """LEVEL UP 화면의 보상 카드 3장: [(apply_upgrade에 넘길 값, 제목, 설명)].
+    1장은 아직 안 배운 주문 중 첫 번째(ice → meteor → focus → drain), 나머지는 공격 강화와 마력 강화."""
+    cards = []
+    for key in SHOP_SPELL_NUMBERS.values():
+        if key not in state.known_spells:
+            spell = SPELLS[key]
+            cards.append((key, f"새 주문: {key}", f"MP {spell.mana_cost} | {spell.desc.split(': ', 1)[-1]}"))
+            break
+    cards.append(("1", "공격 강화", "모든 공격 주문 데미지 +10"))
+    cards.append(("3", "마력 강화", "힐 +15, 크리티컬 +15%, 최대 마나 +10"))
+    return cards
+
+
 def get_upgrade_prompt() -> str:
     """업그레이드 선택지를 한국어로 돌려준다. (스탯만, 주문까지 보려면 get_shop_options)"""
     return "몬스터 처치! 강화할 것을 선택하세요: " + "  ".join(
@@ -454,6 +490,30 @@ if __name__ == "__main__":
     print("[meteor]", meteor_log)
     assert "45 데미지" in meteor_log and shop.player_mp == 0
     print("[주문 상점 확인] ice, meteor, focus, drain 설치와 효과 정상")
+
+    # LEVEL UP: 자동 보상과 보상 카드
+    lv = new_battle()
+    lv.player_hp, lv.player_mp = 30, 5
+    try:
+        level_up(lv)
+        raise AssertionError("처치 전에는 레벨업할 수 없어야 한다")
+    except ValueError:
+        pass
+    lv.awaiting_upgrade = True
+    lv_log = level_up(lv)
+    print("[LEVEL UP]", lv_log)
+    assert lv.player_max_hp == 110 and lv.player_max_mp == 60
+    assert lv.player_hp == 70 and lv.player_mp == 35
+    cards = get_reward_cards(lv)
+    print("[보상 카드]", cards)
+    assert [value for value, _, _ in cards] == ["ice", "1", "3"]
+    apply_upgrade(lv, "ice")
+    lv.awaiting_upgrade = True
+    assert get_reward_cards(lv)[0][0] == "meteor"  # 배운 주문 다음 것이 나온다
+    full = new_battle()
+    full.awaiting_upgrade = True
+    assert "체력 +10, 마나 +10" in level_up(full)  # 가득 찬 상태면 늘어난 최대치만큼만 회복
+    print("[LEVEL UP 확인] 최대치 증가, 회복 상한, 카드 순서 정상")
 
     # 던전 방 효과
     room = new_battle()

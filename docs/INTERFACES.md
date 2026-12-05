@@ -11,15 +11,14 @@ listener.listen()            → 주문 key (예: "fireball") 또는 None  (--au
    ↓
 player_turn(state, key)      → 전투 기록 문장 (state가 바뀜, key가 None이면 턴 넘김)
    ↓
-effects.spell_frames(key, 기록, 그림, 폭) → 프레임마다 screen.show_frame(... banner=, banner_style=, art_style=)
+effects.cast_frames(...) + spell_frames(key, 기록, 그림, 폭) + result_frames(...)
+                             → 프레임마다 screen.show_frame(... banner=, banner_style=, art_style=, popup=)
    ↓                            (EFFECT_DELAY가 0이면 연출 없이 screen.show(... banner=spell_banner(...)))
-(state.awaiting_upgrade가 True면) 상점 화면 → apply_upgrade(state, "1"~"7") → 다음 스테이지로
-                                → 던전 이동 뒤 "[ OK ] PERMISSION GRANTED: guest -> user" 기록 (권한 상승 배너)
+(state.awaiting_upgrade가 True면) LEVEL UP 화면: level_up(state) → get_reward_cards(state)
+                             → listener.listen({"one": 값, "1": 값, ...}) → apply_upgrade(state, 값) → 다음 스테이지로
+                             → "[ OK ] cd /tmp", "[ OK ] PERMISSION GRANTED: guest -> user" 기록 (권한 상승 배너)
    ↓
-던전 이동: 갈림길 화면 → listener.listen(방향 choices) → dungeon.move(방, 방향)
-          회복 샘·보물 방이면 room_event(state, kind) → 방 화면, 다음 몬스터 방에 닿으면 처음으로
-   ↓
-monster_turn(state)          → 전투 기록 문장 → effects.monster_frames(기록, 그림, 폭) 재생
+monster_turn(state)          → 전투 기록 문장 → effects.enemy_frames + monster_frames + result_frames 재생
    ↓
 winner(state)                → "player"(마지막 스테이지 처치) / "monster" / None  (None이면 처음으로)
 ```
@@ -42,6 +41,8 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `player_turn(state, spell_key)` | → `str` | 주문 효과 적용, 기록 문장 반환. `spell_key`가 `None`이거나 없는 주문이면 턴을 넘기는 문장 반환. 중간 스테이지 몬스터를 쓰러뜨리면 `state.awaiting_upgrade = True` |
 | `monster_turn(state)` | → `str` | 몬스터 반격, 기록 문장 반환 |
 | `get_shop_options(state)` | → `list[(번호, 설명)]` | 상점 선택지. `"1"`~`"3"` 스탯 강화, `"4"`~`"7"` 아직 안 배운 주문 (번호 고정: `SHOP_SPELL_NUMBERS`) |
+| `level_up(state)` | → `str` | 중간 스테이지 처치 뒤 자동 보상: 최대 체력·마나 +10, 체력 +40·마나 +30 회복(최대치까지). `awaiting_upgrade`가 아니면 `ValueError`. 보상 카드보다 먼저 부름 |
+| `get_reward_cards(state)` | → `list[(값, 제목, 설명)]` | LEVEL UP 보상 카드 3장: 아직 안 배운 첫 주문(ice → meteor → focus → drain), 공격 강화(`"1"`), 마력 강화(`"3"`). 값은 `apply_upgrade`에 그대로 넘김 |
 | `apply_upgrade(state, choice)` | → `str` | 스탯 강화 또는 주문 설치(번호나 주문 이름) 후 다음 스테이지로. 없는 선택·이미 배운 주문이면 `ValueError` |
 | `get_upgrade_prompt()` | → `str` | 스탯 강화 선택지 문장 (예전 방식, 주문까지 보려면 `get_shop_options`) |
 | `winner(state)` | → `"player"` / `"monster"` / `None` | 승부 판정. 상태를 바꾸지 않음. 마지막 스테이지를 깨야 `"player"` |
@@ -80,11 +81,11 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 `voice/autopilot.py` (자동 시연 `--auto`)
 | 클래스 | 만들기 | `listen()` 반환 |
 |---|---|---|
-| `AutoPilot` | `AutoPilot(SPELLS, on_status=None, speak_delay=0.08)` | `pilot.state`(main.py가 전투 시작 때 넣음)를 보고 고른 주문 key. 체력이 낮으면 회복, 아니면 안 써 본 주문을 먼저 고른다. `pilot.shop_choice(state)` → 상점 번호 |
+| `AutoPilot` | `AutoPilot(SPELLS, on_status=None, speak_delay=0.08)` | `pilot.state`(main.py가 전투 시작 때 넣음)를 보고 고른 주문 key. 체력이 낮으면 회복, 아니면 안 써 본 주문을 먼저 고른다. `listen(choices)`(LEVEL UP 카드)면 새 주문 카드를 먼저 고른다 (`pilot.card_choice(값 목록)`) |
 
 `on_status(heard, remaining)`: 듣는 동안 약 0.2초마다 불립니다. `heard`는 지금까지 들린 말, `remaining`은 남은 초(시간 제한이 없으면 `None`)입니다. 화면에 듣는 중 상태를 보여 줄 때 씁니다. (`AutoPilot`은 '말하는' 글자를 한 글자씩 넘기고 `remaining`은 `None`)
 
-`listen(choices)`: `choices`(`{말: key}`, 예: `DIRECTION_PHRASES` 중 갈 수 있는 방향만)를 주면 그 말만 듣고 그 key를 돌려줍니다. 고를 것이 적어서 `[unk]` 필터는 쓰지 않습니다.
+`listen(choices)`: `choices`(`{말: key}`, 예: LEVEL UP 카드 `{"one": "ice", "1": "ice", "two": "1", ...}`)를 주면 그 말만 듣고 그 key를 돌려줍니다. 고를 것이 적어서 `[unk]` 필터는 쓰지 않습니다.
 
 세 클래스는 `listen()` 모양이 같아서 `main.py`는 어느 쪽인지 신경 쓰지 않습니다. 음성 모델이나 마이크가 없어 `VoiceListener`를 만들지 못하면 `main.make_listener`가 `[WARN]` 안내 뒤 `KeyboardListener`로 바꿉니다.
 
@@ -101,10 +102,11 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 `ui/screen.py`
 | 함수 | 인자 → 반환 | 설명 |
 |---|---|---|
-| `render(state, monster_art, banner=None, logs=(), hit=False, prompt="", banner_style=None, art_style=None, player_hit=False)` | → rich 렌더러블 | 화면 한 장 만들기 (위 ENEMY, 가운데 MESSAGE, 아래 PLAYER와 COMMAND, 창 높이를 끝까지 씀). 뒤의 세 인자는 연출용 (메시지 창 색, 몬스터 그림 색, 플레이어 피격 표시) |
+| `render(state, monster_art, banner=None, logs=(), hit=False, prompt="", banner_style=None, art_style=None, player_hit=False, popup=None, popup_style=None)` | → rich 렌더러블 | 화면 한 장 만들기 (위 ENEMY, 가운데 MESSAGE, 아래 PLAYER와 COMMAND, 창 높이를 끝까지 씀). `banner_style`부터는 연출용 (메시지 창 색, 몬스터 그림 색, 플레이어 피격 표시, 몬스터 위에 띄울 큰 글씨와 색) |
 | `show(...)` | 인자는 `render`와 같음 | 화면 지우고 그리기 |
 | `show_frame(...)` | 인자는 `render`와 같음 | 연출 프레임: 지우지 않고 덮어써서 깜빡임 줄이기 |
 | `privilege_name(stage)` | → `"guest"` / `"user"` / `"admin"` / `"root"` | 스테이지별 권한 등급 |
+| `room_path(stage)` | → `"/home"` 등 | 스테이지 몬스터가 있는 경로 (`world.dungeon.ROOMS`에서 읽음) |
 | `monster_art_lines()` | → 줄 수 | 지금 창에서 몬스터 그림에 쓸 수 있는 줄 수. `main.py`가 그림 크기를 정할 때 씀 |
 
 `ui/effects.py` (주문·몬스터 연출. 화면을 그리지 않고 프레임 목록만 돌려줌)
@@ -112,7 +114,10 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 |---|---|---|
 | `spell_frames(spell_key, log, art, width, seed=None)` | → `list[Frame]` | 플레이어 차례 연출. `spell_key`가 None이면 인식 실패, `log`가 `[FAIL]`이면 주문 실패 연출. 기록에 `크리티컬`, `되살아났다`가 있으면 추가 연출 |
 | `monster_frames(log, art, width, seed=None)` | → `list[Frame]` | 몬스터 차례 연출 (피격, 방화벽, 빗나감, 일시정지, 폭주, 메모리 누수) |
-| `Frame` | `banner, style, art, art_style, hit, player_hit, hold` | 프레임 하나. `hold`는 보여 줄 시간 배율 (기본 시간 = `EFFECT_DELAY / 10`초) |
+| `cast_frames(spell_key, log, source, SPELLS, before, after, width)` | → `list[Frame]` | 플레이어 차례 시작 카드: [1] 입력 → [2] 주문 인식 → [3] MP 사용이 하나씩 켜짐. `source`는 `"voice"` / `"keyboard"` / `"auto"` |
+| `enemy_frames(monster_name)` | → `list[Frame]` | 몬스터 차례 시작 카드 |
+| `result_frames(log, monster_name, before, after)` | → `list[Frame]` | 결과 카드: 체력·마나 게이지가 `before`에서 `after`로 조금씩 움직이고, 몬스터가 맞으면 그림 위에 데미지 숫자. `before`/`after`는 `{"monster_hp", "player_hp", "player_mp"}` |
+| `Frame` | `banner, style, art, art_style, hit, player_hit, hold, popup, popup_style, shown` | 프레임 하나. `hold`는 보여 줄 시간 배율 (기본 시간 = `EFFECT_DELAY / 6`초), `shown`은 이 프레임에서만 다르게 보여 줄 state 값 |
 
 주문을 새로 만들면 `effects.py`의 `SPELL_COLORS`와 `_SPELL_EFFECTS`에 연출 함수를 하나 추가합니다.
 
@@ -121,10 +126,11 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 |---|---|---|
 | `title_screen(demo=False, auto=False)` | → rich 렌더러블 | 타이틀(메인) 화면과 메뉴 안내. `demo=True`면 `DEMO`, `auto=True`면 `AUTO DEMO` 표시 |
 | `spell_list_screen(SPELLS)` | → rich 렌더러블 | 주문 목록 |
-| `upgrade_screen(state, options, total_stages)` | → rich 렌더러블 | 스테이지를 깬 뒤 상점(패키지 저장소) 화면. `options`는 `get_shop_options(state)` |
+| `level_up_screen(state, before, cards, total_stages, next_target="", selected=None)` | → rich 렌더러블 | 스테이지를 깬 뒤 LEVEL UP 화면: 권한 상승, 능력치 이전 -> 지금, 보상 카드(`get_reward_cards`), 다음 목적지. `selected`(0부터)를 주면 고른 카드를 강조. 외칠 말은 `CARD_WORDS` (`"one"`, `"two"`, `"three"`) |
+| `upgrade_screen(state, options, total_stages)` | → rich 렌더러블 | 예전 상점 화면 (지금 게임 흐름에서는 쓰지 않음) |
 | `result_screen(won, stats)` | → rich 렌더러블 | 결과 화면. `stats`: `seconds`, `turns`, `spells`(Counter), `recognized`, `missed`, `stage`(예: `"3/4"`) |
-| `fork_screen(room, exits, path, art="")` | → rich 렌더러블 | 던전 갈림길. `exits`는 `dungeon.exits()`, `path`는 지나온 `Room` 목록, `art`는 방 그림 (#40에서 다듬음) |
-| `room_screen(room, log, art="")` | → rich 렌더러블 | 회복 샘·보물 방. `log`는 `room_event`가 돌려준 문장 |
+| `fork_screen(room, exits, path, art="")` | → rich 렌더러블 | 던전 갈림길 (지금 게임 흐름에서는 쓰지 않음, LEVEL UP 화면으로 바뀜) |
+| `room_screen(room, log, art="")` | → rich 렌더러블 | 회복 샘·보물 방 (지금 게임 흐름에서는 쓰지 않음) |
 | `test_banner(state, input_mode)` | → rich 렌더러블 | 테스트 모드 화면 맨 위에 붙는 노란 줄 |
 
 플레이 모드와 테스트 모드 흐름은 `main.py`가 정하고, ui는 화면만 만듭니다.

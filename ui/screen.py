@@ -11,6 +11,7 @@ from rich.text import Text
 
 from battle.engine import (DRAGON_RAGE_RATE, GOBLIN_MISS_EVERY, SLIME_REGEN, STAGES,
                            ZOMBIE_REVIVE_RATE)
+from ascii_art.spell_text import spell_banner
 from battle.spells import SPELLS
 from ui.effects import SPELL_COLORS
 from world.dungeon import ROOMS
@@ -67,7 +68,7 @@ def privilege_name(level):
     return "root"
 
 
-def _room_path(stage):
+def room_path(stage):
     """스테이지의 몬스터 방 경로 (예: 3 → /var/log). 프롬프트에 현재 위치로 쓴다."""
     for room in ROOMS.values():
         if room.stage == stage:
@@ -99,17 +100,17 @@ def _enemy_badges(state, stage):
     if state.monster_hp > 0 and stage in STAGES:
         _, _, base_attack, empowered_attack = STAGES[stage]
         if frozen:
-            add("다음 공격: 멈춤", "bold black on cyan")
+            add("다음 공격: 멈춤", "black on cyan")
         elif getattr(state, "monster_is_empowered", False) or raging:
             add(f"다음 공격: 강화 {empowered_attack} 데미지", "bold white on red")
         else:
-            add(f"다음 공격: {base_attack} 데미지", "bold black on yellow")
+            add(f"다음 공격: {base_attack} 데미지", "black on yellow")
     if frozen:
-        add("FROZEN", "bold black on cyan")
+        add("FROZEN", "black on cyan")
     if raging:
         add("KERNEL PANIC", "bold white on red")
     if getattr(state, "monster_revived", False):
-        add("RESPAWNED", "bold black on bright_yellow")
+        add("RESPAWNED", "black on bright_yellow")
     return badges
 
 
@@ -161,7 +162,7 @@ def _command_rows(state, action, hints, busy):
     mp = getattr(state, "player_mp", None)
 
     head = Text(no_wrap=True, overflow="crop")
-    head.append(f"{privilege_name(stage)}@voice-shell:{_room_path(stage)}$ ", style="green")
+    head.append(f"{privilege_name(stage)}@voice-shell:{room_path(stage)}$ ", style="green")
     head.append("주문 실행 중..." if busy else (action or "주문을 외치세요"), style="bold bright_white")
 
     # 이름과 MP는 늘 다 보이게 최소 폭을 주고, 창이 좁으면 효과 설명만 잘린다
@@ -189,7 +190,7 @@ def _player_rows(state, width, bar_width):
     stage = getattr(state, "stage", 1)
     name = Text(no_wrap=True, overflow="crop")
     name.append("마법사 ", style="bold bright_white")
-    name.append(f" {privilege_name(stage)} ", style="bold black on bright_green")
+    name.append(f" {privilege_name(stage)} ", style="black on bright_green")
     rows = [name,
             _gauge("HP", state.player_hp, state.player_max_hp, bar_width)]
     player_mp = getattr(state, "player_mp", None)
@@ -198,7 +199,7 @@ def _player_rows(state, width, bar_width):
         rows.append(_gauge("MP", player_mp, player_max_mp, bar_width, color="bright_blue"))
     extra = Text(no_wrap=True, overflow="crop")
     if state.shield:
-        extra.append(" SHIELD ", style="bold black on bright_cyan")
+        extra.append(" SHIELD ", style="black on bright_cyan")
         extra.append(" 다음 공격을 막음  ", style="bright_cyan")
     bonuses = _bonus_text(state)
     if bonuses:
@@ -216,10 +217,11 @@ def monster_art_lines():
 
 
 def render(state, monster_art, banner=None, logs=(), hit=False, prompt="",
-           banner_style=None, art_style=None, player_hit=False):
+           banner_style=None, art_style=None, player_hit=False, popup=None, popup_style=None):
     """전투 화면을 Rich 렌더러블로 만든다. JRPG 전투 화면처럼 위는 적, 가운데는 메시지 창, 아래는 내 상태와 명령.
     창 높이를 끝까지 쓰고(맨 아래 한 줄은 마이크 상태 줄), 칸 높이는 고정이라 연출 중에 화면이 들썩이지 않는다.
-    banner_style, art_style, player_hit는 연출(ui.effects)용: 메시지 창 색, 몬스터 그림 색, 플레이어 피격 표시."""
+    banner_style, art_style, player_hit는 연출(ui.effects)용: 메시지 창 색, 몬스터 그림 색, 플레이어 피격 표시.
+    popup은 몬스터 그림 가운데에 겹쳐 띄울 큰 글씨 (데미지 숫자 등), popup_style은 그 색."""
     logs = list(logs)
     stage = getattr(state, "stage", 1)
     terminal_result = None
@@ -299,8 +301,18 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt="",
     # 그림을 칸 가운데에 두고, HP와 배지는 늘 칸 맨 아래에 둔다 (위아래를 빈 줄로 채워 높이를 고정)
     pad = art_lines - len(art)
     art = [""] * (pad // 2) + art + [""] * (pad - pad // 2)
-    art_text = Text("\n".join(art), style=art_style or ("bold bright_red" if hit else "bright_green"),
-                    justify="center", no_wrap=True, overflow="crop")
+    art_style = art_style or ("bold bright_red" if hit else "bright_green")
+    # 데미지 숫자는 그림 가운데 줄들을 덮어써서 몬스터 위에 뜬 것처럼 보이게 한다
+    popup_lines = spell_banner(popup).splitlines()[:art_lines] if popup else []
+    top = (art_lines - len(popup_lines)) // 2
+    art_text = Text(justify="center", no_wrap=True, overflow="crop")
+    for index, line in enumerate(art):
+        if index:
+            art_text.append("\n")
+        if top <= index < top + len(popup_lines):
+            art_text.append(popup_lines[index - top], style=popup_style or "bold bright_yellow")
+        else:
+            art_text.append(line, style=art_style)
     hp_line = _gauge("HP", state.monster_hp, state.monster_max_hp, max(10, min(40, console.width // 3)))
     hp_line.justify = "center"
     enemy = Panel(

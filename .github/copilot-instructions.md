@@ -24,15 +24,15 @@
 
 - 모듈끼리 주고받는 주문 값은 주문 key 문자열 (`"fireball"`, `"lightning"`, `"shield"`, `"heal"`). 주문 목록은 `SPELLS`에서 읽고 직접 나열하지 않는다
 - `battle.spells.SPELLS: dict[str, Spell]` / `Spell(key, display, kind, power, phrases, mana_cost, starter, desc)` (starter=False면 상점에서 배움)
-- `battle.engine`: `STAGES`(4연전), `new_battle(monster_hp_rate=1.0) -> BattleState`, `player_turn(state, spell_key | None) -> str` (None이면 턴 넘김), `monster_turn(state) -> str`, `get_shop_options(state) -> list[(번호, 설명)]`, `apply_upgrade(state, "1"~"7" 또는 주문 이름) -> str`, `winner(state) -> "player" | "monster" | None` (상태를 바꾸지 않음), `room_event(state, "spring" | "treasure") -> str` (던전 방 효과)
+- `battle.engine`: `STAGES`(4연전), `new_battle(monster_hp_rate=1.0) -> BattleState`, `player_turn(state, spell_key | None) -> str` (None이면 턴 넘김), `monster_turn(state) -> str`, `level_up(state) -> str` (처치 뒤 자동 보상), `get_reward_cards(state) -> list[(값, 제목, 설명)]` (LEVEL UP 카드 3장), `apply_upgrade(state, 카드 값 또는 "1"~"7" 또는 주문 이름) -> str`, `winner(state) -> "player" | "monster" | None` (상태를 바꾸지 않음)
   - `BattleState` 필수 필드: `monster_name, player_hp, player_max_hp, player_mp, player_max_mp, monster_hp, monster_max_hp, shield, turn, stage, awaiting_upgrade, bonus_attack, bonus_heal, bonus_crit, known_spells, monster_frozen, monster_revived`
   - battle은 print하지 않는다
-- `voice.recognizer`: `VoiceListener(model_path, SPELLS, min_confidence=..., reject_unknown=..., device=..., timeout=..., on_status=...).listen(choices=None)`, `KeyboardListener(SPELLS).listen(choices=None)` → 주문 key 또는 None (`choices={말: key}`를 주면 그 말만 들음, 던전 방향용)
-- `voice.autopilot`: `AutoPilot(SPELLS, on_status=None, speak_delay=0.08)` (자동 시연 `--auto`). `listen()` 모양이 같고, `pilot.state`를 보고 주문을 고른다. `pilot.shop_choice(state)` → 상점 번호
-- `world.dungeon`: `Room(key, kind, name, exits, stage)`, `ROOMS`, `START`, `KIND_LABELS`, `DIRECTION_PHRASES`, `get_room(key)`, `exits(key) -> [(방향, Room)]`, `move(key, 방향) -> key | None`. 화면 출력·전투 계산 없음
+- `voice.recognizer`: `VoiceListener(model_path, SPELLS, min_confidence=..., reject_unknown=..., device=..., timeout=..., on_status=...).listen(choices=None)`, `KeyboardListener(SPELLS).listen(choices=None)` → 주문 key 또는 None (`choices={말: key}`를 주면 그 말만 들음, LEVEL UP 카드 one/two/three용)
+- `voice.autopilot`: `AutoPilot(SPELLS, on_status=None, speak_delay=0.08)` (자동 시연 `--auto`). `listen()` 모양이 같고, `pilot.state`를 보고 주문을 고른다. `listen(choices)`면 새 주문 카드를 먼저 고른다
+- `world.dungeon`: `ROOMS`(스테이지별 경로 이름, `ui.screen.room_path(stage)`가 읽음). 갈림길 이동은 게임 흐름에서 뺐다 (LEVEL UP 화면으로 바뀜)
 - 몬스터 그림: 스테이지별 파일 이름은 `config.STAGE_MONSTER_IMAGES` (`assets/monsters/slime.png`, `goblin.png`, `zombie.png`, `dragon.png`). 파일만 넣으면 `main.py`가 연결하고, 없으면 슬라임 그림으로 대신 보여 준다
 - `ascii_art.monster.image_to_ascii(path, width=40) -> str`, `ascii_art.spell_text.spell_banner(text) -> str` (영어만), `ascii_art.intro.boot_lines() -> list[(str, float)]`
-- `ui.screen.render(state, monster_art, banner=None, logs=(), hit=False, prompt="", banner_style=None, art_style=None, player_hit=False)`, `ui.screen.show(...)`·`ui.screen.show_frame(...)` 같은 인자, `ui.screen.privilege_name(stage) -> "guest" | "user" | "admin" | "root"`, `ui.screen.monster_art_lines() -> 줄 수`. 화면 글자에 ■ █ ╔ ─ → · 같은 문자를 쓰지 않는다 (한국어 콘솔에서 두 칸으로 그려져 테두리가 밀림)
-- `ui.effects.spell_frames(spell_key, log, art, width) -> list[Frame]`, `ui.effects.monster_frames(log, art, width) -> list[Frame]`: 주문·몬스터 연출 프레임 (화면에 그리지 않음, 결과는 기록 문장에서 읽기만 함)
-- `ui.menu.fork_screen(room, exits, path, art="")`, `ui.menu.room_screen(room, log, art="")`: 던전 갈림길과 회복 샘·보물 방 화면
+- `ui.screen.render(state, monster_art, banner=None, logs=(), hit=False, prompt="", banner_style=None, art_style=None, player_hit=False, popup=None, popup_style=None)`, `ui.screen.show(...)`·`ui.screen.show_frame(...)` 같은 인자, `ui.screen.privilege_name(stage) -> "guest" | "user" | "admin" | "root"`, `ui.screen.room_path(stage) -> "/home" 등`, `ui.screen.monster_art_lines() -> 줄 수`. 화면 글자에 ■ █ ╔ ─ → · 같은 문자를 쓰지 않는다 (한국어 콘솔에서 두 칸으로 그려져 테두리가 밀림). `\` 도 쓰지 않는다 (한국어 콘솔 글꼴이 ₩로 그림)
+- `ui.effects.spell_frames(spell_key, log, art, width) -> list[Frame]`, `ui.effects.monster_frames(log, art, width) -> list[Frame]`: 주문·몬스터 연출 프레임 (화면에 그리지 않음, 결과는 기록 문장에서 읽기만 함). 턴 안내 카드: `cast_frames(...)`, `enemy_frames(name)`, `result_frames(log, name, before, after)`
+- `ui.menu.level_up_screen(state, before, cards, total_stages, next_target="", selected=None)`: 처치 뒤 LEVEL UP 화면 (외칠 말 `ui.menu.CARD_WORDS`)
   - ui는 게임 로직을 계산하지 않는다

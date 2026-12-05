@@ -6,7 +6,6 @@ fireball
 fireball
 fireball
 1
-left
 fireball
 fireball
 fireball
@@ -14,7 +13,6 @@ fireball
 fireball
 fireball
 2
-right
 fireball
 fireball
 fireball
@@ -27,7 +25,6 @@ fireball
 fireball
 fireball
 3
-forward
 heal
 fireball
 heal
