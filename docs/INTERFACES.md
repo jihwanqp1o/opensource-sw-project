@@ -118,7 +118,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 `ui/menu.py` (전투 밖 화면, 플레이 모드용)
 | 함수 | 인자 → 반환 | 설명 |
 |---|---|---|
-| `title_screen(demo=False)` | → rich 렌더러블 | 타이틀(메인) 화면과 메뉴 안내. `demo=True`면 `DEMO` 표시 |
+| `title_screen(demo=False, auto=False)` | → rich 렌더러블 | 타이틀(메인) 화면과 메뉴 안내. `demo=True`면 `DEMO`, `auto=True`면 `AUTO DEMO` 표시 |
 | `spell_list_screen(SPELLS)` | → rich 렌더러블 | 주문 목록 |
 | `upgrade_screen(state, options, total_stages)` | → rich 렌더러블 | 스테이지를 깬 뒤 상점(패키지 저장소) 화면. `options`는 `get_shop_options(state)` |
 | `result_screen(won, stats)` | → rich 렌더러블 | 결과 화면. `stats`: `seconds`, `turns`, `spells`(Counter), `recognized`, `missed`, `stage`(예: `"3/4"`) |
@@ -142,6 +142,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `MONSTER_IMAGE_DIR` | `MONSTER_IMAGE_DIR` | `assets/monsters` |
 | `STAGE_MONSTER_IMAGES` | - | `{1: slime.png, 2: goblin.png, 3: zombie.png, 4: dragon.png}`. 이 이름으로 그림 파일을 `assets/monsters/`에 넣으면 그 스테이지에 바로 나옵니다 |
 | `MONSTER_ART_WIDTH` | `MONSTER_ART_WIDTH` | `40` |
+| `ROOM_ART_WIDTH` | `ROOM_ART_WIDTH` | `30` (던전 방 그림 폭) |
 | `EFFECT_DELAY` | `EFFECT_DELAY` | `1.2` (초) |
 | `DEMO_HP_RATE` | `DEMO_HP_RATE` | `0.4` (`--demo`, `--auto`일 때 몬스터 체력 배율) |
 | `ROOM_IMAGE_DIR`, `ROOM_IMAGES` | `ROOM_IMAGE_DIR` | `assets/rooms`, `{fork: fork.png, spring: spring.png, treasure: treasure.png}`. 파일이 없으면 그림 없이 글자만 (#41) |
@@ -162,7 +163,8 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `python -m ascii_art.intro` | 부팅 오프닝이 한 줄씩 찍힘 |
 | `python -m ui.screen` | 가짜 값으로 그린 전투 화면과 주문 8종·몬스터 공격 연출이 차례로 재생됨 |
 | `python -m ui.effects` | 연출마다 프레임 수와 중간 프레임, 마지막에 `[ OK ] 모든 연출 프레임 생성 정상` |
-| `python -m ui.menu` | 타이틀, 주문 목록, 결과 화면, TEST MODE 줄 |
+| `python -m ui.menu` | 타이틀, 주문 목록, 결과, 상점, 갈림길, 회복 샘 화면, TEST MODE 줄 |
 | `python -m world.dungeon` | 방 목록과 길 8가지, `모두 4스테이지 순서대로 보스 방에서 끝남` |
 | `python -m voice.recognizer` | 마이크에 "fireball"이라고 말하면 `인식 결과: fireball` |
 | `python -m voice.recognizer --devices` | 마이크 번호와 이름 목록 (`*`가 기본 마이크) |
+| `python -m voice.autopilot` | 화면 없이 자동 시연 두 판의 전투 기록, 마지막에 `[ OK ] 자동 시연 정상` |

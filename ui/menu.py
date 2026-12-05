@@ -35,8 +35,8 @@ def _frame(content, title, border_style=GREEN, subtitle=None):
     return Align.center(panel, vertical="middle")
 
 
-def title_screen(demo=False):
-    """타이틀(메인) 화면. 메뉴 키는 main.py에서 받는다. demo=True면 오른쪽 아래에 빠른 모드 표시."""
+def title_screen(demo=False, auto=False):
+    """타이틀(메인) 화면. 메뉴 키는 main.py에서 받는다. demo=True면 오른쪽 아래에 빠른 모드, auto=True면 자동 시연 표시."""
     menu = Table.grid(padding=(0, 2))
     menu.add_row(Text("[Enter]", style="bold black on bright_green"), Text("시스템 복구 시작", style="white"))
     menu.add_row(Text("[H]", style="bold black on bright_green"), Text("주문 목록", style="white"))
@@ -48,7 +48,8 @@ def title_screen(demo=False):
         Align.center(Text(TAGLINE, style="dim green")),
         Align.center(menu),
     ), "[bold bright_green] admin@voice-shell:~ [/]",
-       subtitle="[bold bright_cyan] DEMO [/]" if demo else None)
+       subtitle="[bold black on bright_cyan] AUTO DEMO | 컴퓨터가 혼자 플레이 [/]" if auto
+       else "[bold bright_cyan] DEMO [/]" if demo else None)
 
 
 def spell_list_screen(spells):
