@@ -7,7 +7,7 @@
 ## 전체 흐름 (`main.py`, 담당: 지환)
 
 ```
-listener.listen()            → 주문 key (예: "fireball") 또는 None
+listener.listen()            → 주문 key (예: "fireball") 또는 None  (--auto면 AutoPilot이 골라 줌)
    ↓
 player_turn(state, key)      → 전투 기록 문장 (state가 바뀜, key가 None이면 턴 넘김)
    ↓
@@ -75,13 +75,18 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | 클래스 | 만들기 | `listen()` 반환 |
 |---|---|---|
 | `VoiceListener` | `VoiceListener(model_path, SPELLS, min_confidence=0.0, reject_unknown=False, device=None, timeout=None, on_status=None)` | 주문 key, 또는 `timeout`초 안에 주문이 인식되지 않으면 `None`. 듣는 중에 키보드로 주문을 치고 Enter를 눌러도 발동(비상 입력, Windows). 어떻게 입력됐는지는 `listener.last_source`(`"voice"` / `"keyboard"`) |
-
-`on_status(heard, remaining)`: 듣는 동안 약 0.2초마다 불립니다. `heard`는 지금까지 들린 말, `remaining`은 남은 초(시간 제한이 없으면 `None`)입니다. 화면에 듣는 중 상태를 보여 줄 때 씁니다.
 | `KeyboardListener` | `KeyboardListener(SPELLS)` | 주문 key 또는 `None` |
+
+`voice/autopilot.py` (자동 시연 `--auto`)
+| 클래스 | 만들기 | `listen()` 반환 |
+|---|---|---|
+| `AutoPilot` | `AutoPilot(SPELLS, on_status=None, speak_delay=0.08)` | `pilot.state`(main.py가 전투 시작 때 넣음)를 보고 고른 주문 key. 체력이 낮으면 회복, 아니면 안 써 본 주문을 먼저 고른다. `pilot.shop_choice(state)` → 상점 번호 |
+
+`on_status(heard, remaining)`: 듣는 동안 약 0.2초마다 불립니다. `heard`는 지금까지 들린 말, `remaining`은 남은 초(시간 제한이 없으면 `None`)입니다. 화면에 듣는 중 상태를 보여 줄 때 씁니다. (`AutoPilot`은 '말하는' 글자를 한 글자씩 넘기고 `remaining`은 `None`)
 
 `listen(choices)`: `choices`(`{말: key}`, 예: `DIRECTION_PHRASES` 중 갈 수 있는 방향만)를 주면 그 말만 듣고 그 key를 돌려줍니다. 고를 것이 적어서 `[unk]` 필터는 쓰지 않습니다.
 
-두 클래스는 `listen()` 모양이 같아서 `main.py`는 어느 쪽인지 신경 쓰지 않습니다.
+세 클래스는 `listen()` 모양이 같아서 `main.py`는 어느 쪽인지 신경 쓰지 않습니다. 음성 모델이나 마이크가 없어 `VoiceListener`를 만들지 못하면 `main.make_listener`가 `[WARN]` 안내 뒤 `KeyboardListener`로 바꿉니다.
 
 ## ascii_art — 이미지·글씨 아스키 변환 (담당: 태웅)
 
@@ -138,7 +143,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `STAGE_MONSTER_IMAGES` | - | `{1: slime.png, 2: goblin.png, 3: zombie.png, 4: dragon.png}`. 이 이름으로 그림 파일을 `assets/monsters/`에 넣으면 그 스테이지에 바로 나옵니다 |
 | `MONSTER_ART_WIDTH` | `MONSTER_ART_WIDTH` | `40` |
 | `EFFECT_DELAY` | `EFFECT_DELAY` | `1.2` (초) |
-| `DEMO_HP_RATE` | `DEMO_HP_RATE` | `0.4` (`--demo`일 때 몬스터 체력 배율) |
+| `DEMO_HP_RATE` | `DEMO_HP_RATE` | `0.4` (`--demo`, `--auto`일 때 몬스터 체력 배율) |
 | `ROOM_IMAGE_DIR`, `ROOM_IMAGES` | `ROOM_IMAGE_DIR` | `assets/rooms`, `{fork: fork.png, spring: spring.png, treasure: treasure.png}`. 파일이 없으면 그림 없이 글자만 (#41) |
 | `VOICE_MIN_CONFIDENCE` | `VOICE_MIN_CONFIDENCE` | `0.4` (이보다 낮은 신뢰도는 버림, 0이면 끔) |
 | `VOICE_REJECT_UNKNOWN` | `VOICE_REJECT_UNKNOWN` | `1` (주문 옆에 모르는 말이 섞이면 버림, `0`이면 끔) |

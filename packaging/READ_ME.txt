@@ -5,6 +5,7 @@ VOICE SHELL - 터미널 속 마법사
 [실행]
 VoiceShell.bat을 더블클릭하면 됩니다. Python을 따로 설치할 필요가 없습니다.
 - VoiceShell-demo.bat은 발표 시연용 빠른 모드예요. 몬스터 체력이 줄어 2분 안팎에 끝납니다.
+- VoiceShell-auto.bat은 자동 시연이에요. 마이크 없이 컴퓨터가 혼자 주문을 외치며 한 판을 플레이합니다. (Ctrl+C로 중단)
 - 창은 자동으로 최대화됩니다. 오프닝은 아무 키나 누르면 건너뜁니다.
 - 이 폴더 안의 python 폴더는 python.org에서 받은 공식 Python입니다. 지우면 실행되지 않습니다.
 

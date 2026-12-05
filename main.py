@@ -3,6 +3,7 @@
 실행: python main.py         플레이 모드 (시연용: 오프닝 → 타이틀 → 전투 → 결과, 마이크)
       python main.py --demo  플레이 모드 + 빠른 모드 (몬스터 체력을 줄여 2분 안팎에 끝남)
       python main.py --test  테스트 모드 (개발용: 바로 전투, 키보드, 화면 위에 TEST MODE)
+      python main.py --auto  자동 시연 (마이크 없이 컴퓨터가 혼자 한 판을 플레이, 발표 백업용)
 """
 import argparse
 import os
@@ -24,6 +25,7 @@ from battle.engine import (STAGES, apply_upgrade, get_shop_options, monster_turn
                            player_turn, room_event, winner)
 from battle.spells import SPELLS
 from ui import effects, menu, screen
+from voice.autopilot import AutoPilot
 from voice.recognizer import KeyboardListener, VoiceListener
 from world import dungeon
 
@@ -34,21 +36,39 @@ def show_listening(heard, remaining):
     print(f"\r  [마이크] 듣는 중... {left} | {heard}".ljust(70), end="", flush=True)
 
 
+def show_autopilot(spoken, _remaining):
+    """자동 시연 중 화면 맨 아래 줄: 컴퓨터가 지금 '말하는' 주문."""
+    print(f"\r  [AUTO] 자동 시연 | 외치는 중: {spoken}".ljust(70), end="", flush=True)
+
+
 def make_listener(input_mode):
+    """입력 방식에 맞는 listener. 마이크나 음성 모델이 없으면 멈추지 않고 키보드 입력으로 바꾼다."""
+    if input_mode == "auto":
+        return AutoPilot(SPELLS, on_status=show_autopilot,
+                         speak_delay=0.08 if config.EFFECT_DELAY > 0 else 0)
     if input_mode == "keyboard":
         return KeyboardListener(SPELLS)
-    return VoiceListener(config.VOSK_MODEL_PATH, SPELLS,
-                         min_confidence=config.VOICE_MIN_CONFIDENCE,
-                         reject_unknown=config.VOICE_REJECT_UNKNOWN,
-                         device=config.MIC_DEVICE,
-                         timeout=config.VOICE_TIMEOUT,
-                         on_status=show_listening)
+    try:
+        return VoiceListener(config.VOSK_MODEL_PATH, SPELLS,
+                             min_confidence=config.VOICE_MIN_CONFIDENCE,
+                             reject_unknown=config.VOICE_REJECT_UNKNOWN,
+                             device=config.MIC_DEVICE,
+                             timeout=config.VOICE_TIMEOUT,
+                             on_status=show_listening)
+    except Exception as error:  # 모델 폴더 없음, 마이크 없음 등 (발표장에서 꺼지지 않게)
+        screen.console.print(f"[bold yellow][WARN] 음성 입력을 시작하지 못했습니다: {error}[/]")
+        screen.console.print("[yellow]  - 모델: README의 '4. Vosk 모델 내려받기' 또는 환경 변수 VOSK_MODEL_PATH[/]")
+        screen.console.print("[yellow]  - 마이크: python -m voice.recognizer --devices 로 번호 확인 후 MIC_DEVICE[/]")
+        screen.console.print("[bold]키보드 입력으로 계속합니다. (마이크 없이 보여 주려면 python main.py --auto)[/]")
+        input("Enter를 누르면 시작합니다> ")
+        return KeyboardListener(SPELLS)
 
 
-def choose_upgrade(state):
+def choose_upgrade(state, pilot=None):
     """스테이지를 깨면 상점(스탯 강화 또는 주문 설치) 화면을 보여 주고 번호 하나를 받아 적용한다."""
     while True:
-        key = show_page(menu.upgrade_screen(state, get_shop_options(state), len(STAGES)))
+        key = show_page(menu.upgrade_screen(state, get_shop_options(state), len(STAGES)),
+                        pilot, pilot and pilot.shop_choice(state))
         try:
             return apply_upgrade(state, key)
         except ValueError:
@@ -137,10 +157,15 @@ def explore(listener, state, path, draw_page, room_arts):
 def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
     """4연전 한 판을 진행하고 (이겼는지, 결과 통계)를 돌려준다."""
     state = new_battle(monster_hp_rate)
+    pilot = listener if isinstance(listener, AutoPilot) else None
+    if pilot:
+        pilot.state = state  # 자동 시연은 지금 상태를 보고 주문을 고른다
     logs = []
     stats = {"spells": Counter(), "recognized": 0, "missed": 0}
     start = time.monotonic()
     action = "입력하세요" if input_mode == "keyboard" else "외치세요"
+    if input_mode == "voice" and isinstance(listener, KeyboardListener):
+        action = "입력하세요 (마이크 없음)"  # make_listener가 키보드로 바꾼 경우
 
     def draw(art=None, frame=False, **kwargs):
         # art: 연출 중 잠깐 바꾼 몬스터 그림, frame: 연출 프레임이면 지우지 않고 덮어쓴다 (깜빡임 줄이기)
@@ -186,8 +211,10 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
         # 1. 영창
         # 배운 주문만 안내한다 (나머지는 상점에서 배운다)
         prompt = f"STAGE {state.stage}/{len(STAGES)} | 주문을 {action}: " + " / ".join(state.known_spells)
-        if input_mode != "keyboard":
-            prompt += "\n(인식이 안 되면 키보드로 주문을 치고 Enter)"
+        if input_mode == "voice" and not isinstance(listener, KeyboardListener):
+            prompt += "\n(안 되면 키보드로 치고 Enter)"
+        elif input_mode == "auto":
+            prompt += "\n[AUTO] 자동 시연 (Ctrl+C 종료)"
         draw(logs=logs, prompt=prompt)
         spell_key = listener.listen()
 
@@ -216,7 +243,7 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
         if state.awaiting_upgrade:
             # 중간 스테이지를 깨면 몬스터 반격 없이 업그레이드를 고르고 다음 몬스터로 넘어간다
             before = screen.privilege_name(state.stage)
-            logs.append(choose_upgrade(state))
+            logs.append(choose_upgrade(state, pilot))
             # 다음 몬스터 방까지 던전 이동 (갈림길에서 방향을 외친다)
             logs.extend(explore(listener, state, path, draw_page, room_arts))
             # 권한 상승 (docs/CONCEPT.md: 레벨업 = guest → user → admin → root). 다음 화면에 배너가 뜬다
@@ -239,18 +266,22 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0):
     return winner(state) == "player", stats
 
 
-def show_page(renderable):
-    """전투 밖 화면을 보여 주고 키 입력 하나를 받는다."""
+def show_page(renderable, pilot=None, answer=""):
+    """전투 밖 화면을 보여 주고 키 입력 하나를 받는다. 자동 시연이면 잠깐 보여 준 뒤 answer를 고른 것으로 한다."""
     screen.console.clear()
     screen.console.print(renderable)
+    if pilot:
+        time.sleep(config.EFFECT_DELAY * 2)
+        return answer
     return input("> ").strip().lower()
 
 
 def play_mode(listener, arts, input_mode, monster_hp_rate):
-    """시연용 흐름: 오프닝 → 타이틀 → 전투 → 결과 → 타이틀"""
+    """시연용 흐름: 오프닝 → 타이틀 → 전투 → 결과 → 타이틀. 자동 시연은 한 판 뒤 끝난다."""
+    pilot = listener if isinstance(listener, AutoPilot) else None
     play_intro()
     while True:
-        key = show_page(menu.title_screen(demo=monster_hp_rate != 1.0))
+        key = show_page(menu.title_screen(demo=monster_hp_rate != 1.0), pilot, "")
         if key == "q":
             return
         if key == "h":
@@ -259,7 +290,10 @@ def play_mode(listener, arts, input_mode, monster_hp_rate):
             # 시연 중 실수로 다른 키를 눌러도 시작되지 않게 Enter만 받는다
             won, stats = run_battle(listener, arts, input_mode, test_mode=False,
                                     monster_hp_rate=monster_hp_rate)
-            show_page(menu.result_screen(won, stats))
+            show_page(menu.result_screen(won, stats), pilot, "q")
+            if pilot:
+                time.sleep(config.EFFECT_DELAY * 2)  # 결과 화면을 조금 더 보여 주고 끝낸다
+                return
 
 
 def main():
@@ -268,11 +302,14 @@ def main():
                         help="테스트 모드: 메뉴 없이 바로 전투, 키보드 입력, 화면 위에 TEST MODE")
     parser.add_argument("--demo", action="store_true",
                         help="시연용 빠른 모드: 몬스터 체력을 줄여 2분 안팎에 끝난다 (배율: DEMO_HP_RATE)")
+    parser.add_argument("--auto", action="store_true",
+                        help="자동 시연: 마이크 없이 컴퓨터가 혼자 한 판을 플레이하며 주문 연출을 보여 준다 "
+                             "(빠른 모드 체력, Ctrl+C로 종료)")
     args = parser.parse_args()
 
     maximize_window()
-    input_mode = "keyboard" if args.test else config.INPUT_MODE
-    monster_hp_rate = config.DEMO_HP_RATE if args.demo else 1.0
+    input_mode = "keyboard" if args.test else "auto" if args.auto else config.INPUT_MODE
+    monster_hp_rate = config.DEMO_HP_RATE if args.demo or args.auto else 1.0
     listener = make_listener(input_mode)
     arts = load_monster_arts()
 

@@ -11,6 +11,7 @@ Python 설치 없이 실행할 수 있어요.
 
 - "Windows의 PC 보호" 경고가 뜨면 "추가 정보" → "실행"을 누르세요.
 - exe가 "애플리케이션 제어 정책"으로 막히면 zip을 쓰세요. zip은 python.org의 서명된 공식 Python으로 실행해서 막히지 않아요.
+- zip 안에는 `VoiceShell-demo.bat`(발표용 빠른 모드)과 `VoiceShell-auto.bat`(마이크 없이 컴퓨터가 혼자 플레이하는 자동 시연)도 들어 있어요.
 - 모든 버전은 [Releases](https://github.com/jihwanqp1o/opensource-sw-project/releases)에 있어요.
 
 ## 📌 과제 개요
@@ -25,7 +26,7 @@ Python 설치 없이 실행할 수 있어요.
 
 ### 게임 흐름
 1. 타이틀 화면에서 Enter로 시작합니다.
-2. 몬스터(아스키 아트)와 양쪽 체력 게이지가 표시되면, 마이크에 주문을 외칩니다. (영창)
+2. 몬스터(아스키 아트)와 상태 칸이 표시되면, 마이크에 주문을 외칩니다. (영창) 상태 칸 왼쪽 `YOU`에는 권한·체력·마나와 방화벽(SHIELD)·강화 수치, 오른쪽 `ENEMY`에는 몬스터 체력과 다음 공격 세기(`강화`, `멈춤`), `FROZEN`·`KERNEL PANIC` 표시가 있어 한눈에 판단할 수 있습니다. 아래 ACTION 칸에는 지금 쓸 수 있는 주문과 MP가 나오고, 마나가 모자란 주문은 흐린 빨강입니다.
 3. 주문마다 고유한 연출이 재생되고(fireball은 날아가는 불덩이와 폭발, lightning은 번개와 화면 번쩍임, ice는 번지는 서리, meteor는 떨어지는 운석과 화면 흔들림 등), 주문 이름이 큰 아스키 글씨로 나오며 몬스터 체력이 줄어듭니다.
 4. 몬스터가 반격합니다. 몬스터를 쓰러뜨릴 때까지 2~4를 반복합니다.
 5. 몬스터를 쓰러뜨리면 상점에서 스탯 하나를 강화하거나 새 주문 하나를 배웁니다. 주문마다 마나가 들어서, 강한 주문은 아껴 써야 합니다. 스테이지를 깰 때마다 권한이 guest → user → admin → root로 올라갑니다 (`PERMISSION GRANTED`).
@@ -85,15 +86,16 @@ pip install -r requirements.txt
    ```
 
 ### 5. 실행
-실행 방법은 두 가지이고, 화면이 다릅니다.
+실행 방법은 네 가지입니다.
 
 | 모드 | 명령 | 용도 | 화면 |
 |---|---|---|---|
 | 플레이 모드 | `python main.py` | 실제 플레이 (마이크) | 창 최대화 → 오프닝(아무 키나 누르면 건너뜀) → 타이틀 → 전투 → 결과 화면 |
 | 시연 모드 | `python main.py --demo` | **발표 시연** (마이크) | 플레이 모드와 같고, 몬스터 체력이 40%로 줄어 2분 안팎에 끝남. 타이틀 오른쪽 아래에 `DEMO` |
+| 자동 시연 | `python main.py --auto` | **시연 백업** (마이크 필요 없음) | 컴퓨터가 혼자 주문을 골라 외치며 한 판을 끝까지 플레이(주문 8종 연출을 거의 다 보여 줌). 체력은 `--demo`와 같고, 결과 화면 뒤 스스로 종료. `Ctrl+C`로 중단 |
 | 테스트 모드 | `python main.py --test` | 개발 중 확인 (키보드) | 메뉴 없이 바로 전투, 맨 위에 노란 `TEST MODE` 줄 |
 
-`--keyboard`는 `--test`와 같은 뜻입니다. 마이크 없이 플레이 모드 흐름을 보고 싶으면 `$env:INPUT_MODE = "keyboard"`를 먼저 실행하세요.
+`--keyboard`는 `--test`와 같은 뜻입니다. 마이크 없이 플레이 모드 흐름을 보고 싶으면 `$env:INPUT_MODE = "keyboard"`를 먼저 실행하세요. 음성 모델 폴더나 마이크가 없으면 게임이 꺼지지 않고 `[WARN]` 안내를 띄운 뒤 키보드 입력으로 이어집니다.
 
 **플레이 모드**: 타이틀 화면에서 `Enter` 시작, `H` 주문 목록, `Q` 종료. 주문을 말하면 큰 글씨 주문 이름 → 몬스터 체력 감소 → 몬스터 반격 순서로 진행되고, 끝나면 `SYSTEM RESTORED`(승리) 또는 `SEGMENTATION FAULT`(패배)와 함께 걸린 시간, 사용한 주문, 명령 인식 횟수가 나옵니다.
 
@@ -136,6 +138,7 @@ pip install -r requirements.txt
 | `python -m ui.effects` | 연출마다 프레임 수와 중간 프레임, 마지막에 `[ OK ] 모든 연출 프레임 생성 정상` |
 | `python -m ui.menu` | 타이틀, 주문 목록, 결과, 상점, 갈림길, 회복 샘 화면, TEST MODE 줄 |
 | `python -m world.dungeon` | 던전 방 목록과 갈 수 있는 길 8가지, 마지막에 `모두 4스테이지 순서대로 보스 방에서 끝남` |
+| `python -m voice.autopilot` | 화면 없이 자동 시연 두 판(전체 체력, 빠른 모드)의 전투 기록, 마지막에 `[ OK ] 자동 시연 정상` |
 | `python -m voice.recognizer` | "fireball"이라고 말하면 `인식 결과: fireball` |
 | `python -m voice.recognizer --devices` | 마이크 번호 목록 (`*`가 기본 마이크) |
 | `python -m voice.experiment --speaker 이름` | 안내에 따라 말하면 마지막에 정답률 요약표 ([실험 문서](docs/experiments/voice-accuracy.md)) |
@@ -162,6 +165,7 @@ opensource-sw-project/
 ├── config.py                # 경로·설정값, 환경 변수로 변경 가능 (지환)
 ├── voice/
 │   ├── recognizer.py        # 마이크 → Vosk → 주문 key, 키보드 입력 (지환)
+│   ├── autopilot.py         # 자동 시연(--auto): 상태를 보고 주문을 고르는 가짜 입력 (지환)
 │   └── experiment.py        # 음성 인식 정확도 실험 (지환)
 ├── battle/
 │   ├── spells.py            # 주문 목록 (석현)
@@ -267,7 +271,7 @@ git branch -d feature/voice-input
 ```
 
 ### 자동 확인 (CI)
-PR을 올리면 GitHub Actions(CI)가 Windows와 Ubuntu에서 모듈 단독 실행과 `python main.py --keyboard`를 자동으로 돌립니다. PR 화면 아래에 초록 체크가 뜨면 통과, 빨간 X면 **Details**를 눌러 어느 단계에서 실패했는지 확인하세요.
+PR을 올리면 GitHub Actions(CI)가 Windows와 Ubuntu에서 모듈 단독 실행과 게임 전체 실행(테스트 모드, 플레이 모드, `--demo`, `--auto`)을 자동으로 돌립니다. PR 화면 아래에 초록 체크가 뜨면 통과, 빨간 X면 **Details**를 눌러 어느 단계에서 실패했는지 확인하세요.
 
 ### 배포 파일 만들기 (지환)
 `v0.1.0`처럼 버전 태그를 올리면 GitHub Actions가 휴대용 zip과 exe를 만들어 [Releases](https://github.com/jihwanqp1o/opensource-sw-project/releases)에 올립니다. 내 PC에서 직접 만들려면 아래처럼 하면 되고, 결과는 `dist/release/`에 생깁니다.

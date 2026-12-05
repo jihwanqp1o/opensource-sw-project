@@ -35,8 +35,9 @@ cd /d "%~dp0game"
 "%~dp0python\\python.exe" main.py {args}%*
 if errorlevel 1 pause
 """
-# 실행 파일 이름 → main.py에 넘길 옵션. 발표 시연은 VoiceShell-demo.bat (몬스터 체력을 줄인 빠른 모드)
-LAUNCHERS = {f"{NAME}.bat": "", f"{NAME}-demo.bat": "--demo "}
+# 실행 파일 이름 → main.py에 넘길 옵션. 발표 시연은 VoiceShell-demo.bat (몬스터 체력을 줄인 빠른 모드),
+# 마이크가 안 될 때의 백업은 VoiceShell-auto.bat (컴퓨터가 혼자 한 판을 플레이)
+LAUNCHERS = {f"{NAME}.bat": "", f"{NAME}-demo.bat": "--demo ", f"{NAME}-auto.bat": "--auto "}
 
 
 def download(url, dest):
