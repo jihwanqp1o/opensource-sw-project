@@ -61,7 +61,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 `voice/recognizer.py`
 | 클래스 | 만들기 | `listen()` 반환 |
 |---|---|---|
-| `VoiceListener` | `VoiceListener(model_path, SPELLS, min_confidence=0.0, reject_unknown=False, device=None, timeout=None, on_status=None)` | 주문 key, 또는 `timeout`초 안에 주문이 인식되지 않으면 `None`. 듣는 중에 키보드로 주문을 치고 Enter를 눌러도 발동(비상 입력, Windows). 어떻게 입력됐는지는 `listener.last_source`(`"voice"` / `"keyboard"`) |
+| `VoiceListener` | `VoiceListener(model_path, SPELLS, min_confidence=0.0, reject_unknown=False, device=None, timeout=None, on_status=None)` | 주문 key, 또는 `timeout`초 안에 주문이 인식되지 않으면 `None`. 듣는 중에 키보드로 주문을 치고 Enter를 눌러도 발동(비상 입력, Windows). 어떻게 입력됐는지는 `listener.last_source`(`"voice"` / `"keyboard"`). 지금 들어오는 소리 크기는 `listener.level`(0~1, 화면의 마이크 막대용) |
 | `KeyboardListener` | `KeyboardListener(SPELLS)` | 주문 key 또는 `None` |
 
 `voice/autopilot.py` (자동 시연 `--auto`)
@@ -69,7 +69,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 |---|---|---|
 | `AutoPilot` | `AutoPilot(SPELLS, on_status=None, speak_delay=0.08)` | `pilot.state`(main.py가 전투 시작 때 넣음)를 보고 고른 주문 key. 체력이 낮으면 회복, 아니면 안 써 본 주문을 먼저 고른다. `listen(choices)`(LEVEL UP 카드)면 새 주문 카드를 먼저 고른다 (`pilot.card_choice(값 목록)`) |
 
-`on_status(heard, remaining)`: 듣는 동안 약 0.2초마다 불립니다. `heard`는 지금까지 들린 말, `remaining`은 남은 초(시간 제한이 없으면 `None`)입니다. 화면에 듣는 중 상태를 보여 줄 때 씁니다. (`AutoPilot`은 '말하는' 글자를 한 글자씩 넘기고 `remaining`은 `None`)
+`on_status(heard, remaining)`: 듣는 동안 약 0.2초마다 불립니다. `heard`는 지금까지 들린 말, `remaining`은 남은 초(시간 제한이 없으면 `None`)입니다. 화면에 듣는 중 상태를 보여 줄 때 씁니다. `main.py`는 여기에 `listener.level`을 더해 `소리 [####......]` 막대를 그립니다. (`AutoPilot`은 '말하는' 글자를 한 글자씩 넘기고 `remaining`은 `None`)
 
 `listen(choices)`: `choices`(`{말: key}`, 예: LEVEL UP 카드 `{"one": "ice", "1": "ice", "two": "1", ...}`)를 주면 그 말만 듣고 그 key를 돌려줍니다. 고를 것이 적어서 `[unk]` 필터는 쓰지 않습니다.
 
@@ -94,6 +94,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `show_frame(...)` | 인자는 `render`와 같음 | 연출 프레임: 지우지 않고 덮어써서 깜빡임 줄이기 |
 | `privilege_name(stage)` | → `"guest"` / `"user"` / `"admin"` / `"root"` | 스테이지별 권한 등급 |
 | `room_path(stage)` | → `"/home"` 등 | 스테이지 몬스터가 있는 경로 (`ui.screen.STAGE_PATHS`에서 읽음) |
+| (명령 칸 TIP) | - | 명령 칸 첫 줄 오른쪽에 상황별 도움말: 체력 30% 이하면 heal/drain, 공격 주문 MP가 모자라면 focus/shield, 다음 공격이 강하면 shield/ice. `state`를 읽기만 함 |
 | `route_line(stage, cleared=0)` | → rich `Text` | 진행도 줄 `GOAL [v] /home -> [>] /tmp -> [ ] /var/log -> [ ] /root BOSS`. `cleared`는 쓰러뜨린 수 (0이면 `stage - 1`, -1이면 아무것도 안 깸). 전투 화면 ENEMY 칸 맨 위, 타이틀·스테이지 소개·결과 화면에 쓰임 |
 | `STAGE_PATHS`, `TRAIT_HINTS` | `dict[int, str]` | 스테이지별 경로(`/home` 등)와 몬스터 특징 문구 |
 | `monster_art_lines()` | → 줄 수 | 지금 창에서 몬스터 그림에 쓸 수 있는 줄 수. `main.py`가 그림 크기를 정할 때 씀 |

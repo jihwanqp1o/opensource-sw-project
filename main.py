@@ -47,10 +47,13 @@ from voice.autopilot import AutoPilot
 from voice.recognizer import KeyboardListener, VoiceListener
 
 
-def show_listening(heard, remaining):
-    """마이크로 듣는 동안 화면 맨 아래 한 줄에 남은 시간과 들린 말을 보여 준다."""
+def show_listening(heard, remaining, level=0.0):
+    """마이크로 듣는 동안 화면 맨 아래 한 줄에 남은 시간, 소리 크기 막대, 들린 말을 보여 준다.
+    막대가 움직이면 마이크에 목소리가 들어가고 있다는 뜻이다."""
     left = f"{remaining:4.1f}초" if remaining is not None else ""
-    print(f"\r  [마이크] 듣는 중... {left} | {heard}".ljust(70), end="", flush=True)
+    filled = round(level * 10)
+    bar = "#" * filled + "." * (10 - filled)
+    print(f"\r  [마이크] 듣는 중... {left} | 소리 [{bar}] | {heard}".ljust(80), end="", flush=True)
 
 
 def show_autopilot(spoken, _remaining):
@@ -66,12 +69,13 @@ def make_listener(input_mode):
     if input_mode == "keyboard":
         return KeyboardListener(SPELLS)
     try:
-        return VoiceListener(config.VOSK_MODEL_PATH, SPELLS,
-                             min_confidence=config.VOICE_MIN_CONFIDENCE,
-                             reject_unknown=config.VOICE_REJECT_UNKNOWN,
-                             device=config.MIC_DEVICE,
-                             timeout=config.VOICE_TIMEOUT,
-                             on_status=show_listening)
+        listener = VoiceListener(config.VOSK_MODEL_PATH, SPELLS,
+                                 min_confidence=config.VOICE_MIN_CONFIDENCE,
+                                 reject_unknown=config.VOICE_REJECT_UNKNOWN,
+                                 device=config.MIC_DEVICE,
+                                 timeout=config.VOICE_TIMEOUT,
+                                 on_status=lambda heard, left: show_listening(heard, left, listener.level))
+        return listener
     except Exception as error:  # 모델 폴더 없음, 마이크 없음 등 (발표장에서 꺼지지 않게)
         screen.console.print(f"[bold yellow][WARN] 음성 입력을 시작하지 못했습니다: {error}[/]")
         screen.console.print("[yellow]  - 모델: README의 '4. Vosk 모델 내려받기' 또는 환경 변수 VOSK_MODEL_PATH[/]")

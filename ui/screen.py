@@ -175,6 +175,36 @@ def _log_style(log_line):
     return "bright_green"
 
 
+def _tip(state, stage):
+    """처음 하는 사람을 위한 한 줄 도움말: 지금 상황에서 외치면 좋은 주문. 없으면 빈 문자열.
+    값은 state에서 읽기만 하고, 배운 주문 중 마나가 되는 것만 권한다."""
+    known = getattr(state, "known_spells", [])
+    mp = getattr(state, "player_mp", None)
+    if mp is None or state.monster_hp <= 0 or state.player_hp <= 0:
+        return ""
+
+    def can(key):
+        return key in known and mp >= SPELLS[key].mana_cost
+
+    if state.player_hp <= state.player_max_hp * 0.3:
+        cures = [k for k in ("heal", "drain") if can(k)]
+        if cures:
+            return f"체력 위험! {' / '.join(cures)} 로 회복"
+    if not any(can(k) for k in known if SPELLS[k].kind in ("attack", "drain", "freeze")):
+        if can("focus"):
+            return "MP 부족: focus 로 마나 회복"
+        if can("shield"):
+            return "MP 부족: shield 로 버티면 MP +10"
+        return "MP 부족: 이번 턴을 넘기면 MP +10"
+    raging = stage == 4 and state.monster_hp < state.monster_max_hp * DRAGON_RAGE_RATE
+    guarded = state.shield or getattr(state, "monster_frozen", False)
+    if (getattr(state, "monster_is_empowered", False) or raging) and not guarded:
+        guards = [k for k in ("shield", "ice") if can(k)]
+        if guards:
+            return f"다음 공격이 강함: {' / '.join(guards)} 로 막기"
+    return ""
+
+
 def _command_rows(state, action, hints, busy):
     """명령 칸: 지금 할 일, 그리고 배운 주문마다 (이름, MP, 효과). 마나가 모자란 주문은 흐린 빨강으로."""
     stage = getattr(state, "stage", 1)
@@ -184,6 +214,11 @@ def _command_rows(state, action, hints, busy):
     head = Text(no_wrap=True, overflow="crop")
     head.append(f"{privilege_name(stage)}@voice-shell:{room_path(stage)}$ ", style="green")
     head.append("주문 실행 중..." if busy else (action or "주문을 외치세요"), style="bold bright_white")
+    tip = "" if busy else _tip(state, stage)
+    if tip:
+        head.append("   ")
+        head.append(" TIP ", style="black on bright_yellow")
+        head.append(f" {tip}", style="bold bright_yellow")
 
     # 이름과 MP는 늘 다 보이게 최소 폭을 주고, 창이 좁으면 효과 설명만 잘린다
     table = Table.grid(padding=(0, 2), expand=True)
