@@ -109,8 +109,9 @@ def _fireball(art, width, rng):
             canvas.put(tx + rng.randint(0, 2), rng.choice((1, 2, 3)), rng.choice(".,'`"))
         canvas.block(x, 1, ball)
         frames.append(Frame(str(canvas), f"bold {color}", hold=0.6))
-    booms = (("\\ | /", "-- * --", "/ | \\"),
-             ("\\  \\ | /  /", "--- BOOM! ---", "/  / | \\  \\"),
+    # \ 는 한국어 콘솔에서 ₩로 보여서 쓰지 않는다
+    booms = (("*  |  *", "-- * --", "*  |  *"),
+             ("*  *  |  *  *", "--- BOOM! ---", "*  *  |  *  *"),
              (".  *  '  .  *", "*  ' ~ ~ '  *", "'  .  *  '  ."))
     for i, boom in enumerate(booms):
         canvas = _Canvas(width)
@@ -128,9 +129,9 @@ def _bolt(width, rng, column):
     x = column
     for y in range(HEIGHT):
         step = rng.choice((-1, 1))
-        canvas.put(x, y, "/" if step < 0 else "\\")
+        canvas.put(x, y, "/" if step < 0 else "|")  # \ 는 한국어 콘솔에서 ₩로 보인다
         if rng.random() < 0.35:  # 갈래
-            canvas.put(x + step * 2, y, "\\" if step < 0 else "/")
+            canvas.put(x + step * 2, y, "|" if step < 0 else "/")
         x += step
     return canvas
 
@@ -355,9 +356,10 @@ def monster_frames(log, art, width, seed=None):
         for claw in range(3):
             x0 = width // 2 - 8 + claw * 5 + (6 if missed else 0)
             for y in range(reveal):
-                x = x0 + y * (3 if missed else 1)  # 빗나가면 옆으로 크게 휜다
+                # 오른쪽 위에서 왼쪽 아래로 긋는다 (\ 는 한국어 콘솔에서 ₩로 보여 / 만 쓴다). 빗나가면 옆으로 크게 휜다
+                x = x0 + (HEIGHT - 1 - y) * (3 if missed else 1)
                 if x < stop:
-                    canvas.put(x, y, "\\\\")
+                    canvas.put(x, y, "//")
         if raging:
             canvas.put(1, 0, "!! KERNEL PANIC !!").put(width - 19, 0, "!! KERNEL PANIC !!")
         if blocked:
