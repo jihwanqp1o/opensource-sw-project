@@ -22,6 +22,11 @@ STAGES = {
     3: ("좀비 프로세스", 120, 15, 20),
     4: ("커널 패닉 드래곤", 200, 20, 25),
 }
+# 몬스터 특징 (docs/CONCEPT.md "오류 생물"). 시연과 CI가 매번 같게 흘러가도록 확률 없이 정해진 규칙으로 동작한다.
+SLIME_REGEN = 5             # 1 메모리 누수 슬라임: 몬스터 턴마다 체력이 조금씩 늘어난다
+GOBLIN_MISS_EVERY = 3       # 2 버그 고블린: 3턴마다 공격이 엉뚱하게 빗나간다
+ZOMBIE_REVIVE_RATE = 0.5    # 3 좀비 프로세스: 처음 쓰러지면 최대 체력의 절반으로 한 번 되살아난다
+DRAGON_RAGE_RATE = 0.3      # 4 커널 패닉 드래곤: 체력이 30% 아래면 강화 공격만 쓴다
 
 
 @dataclass
@@ -45,6 +50,7 @@ class BattleState:
     # 지금 쓸 수 있는 주문. 처음에는 starter 주문만, 나머지는 상점에서 배운다
     known_spells: list = field(default_factory=lambda: [k for k, s in SPELLS.items() if s.starter])
     monster_frozen: bool = False  # True면 몬스터의 다음 공격 1번을 건너뛴다 (ice)
+    monster_revived: bool = False  # 좀비 프로세스가 이미 한 번 되살아났는지
 
 
 def _scaled_hp(state: BattleState, hp: int) -> int:
@@ -97,6 +103,7 @@ def advance_stage(state: BattleState) -> None:
     state.monster_hp = state.monster_max_hp = _scaled_hp(state, hp)
     state.monster_is_empowered = False
     state.monster_frozen = False
+    state.monster_revived = False
     state.shield = False
     state.awaiting_upgrade = False
 
@@ -134,11 +141,17 @@ def apply_upgrade(state: BattleState, choice: str) -> str:
     return f"[ OK ] 업그레이드 완료: {result} 다음 스테이지({state.stage})로 이동합니다."
 
 
-def _hit_monster(state: BattleState, power: int) -> None:
-    """몬스터 체력을 깎는다. 중간 스테이지 몬스터를 쓰러뜨리면 상점(업그레이드)을 기다리는 상태가 된다."""
+def _hit_monster(state: BattleState, power: int) -> str:
+    """몬스터 체력을 깎는다. 중간 스테이지 몬스터를 쓰러뜨리면 상점(업그레이드)을 기다리는 상태가 된다.
+    좀비 프로세스가 되살아나면 기록에 덧붙일 문장을, 아니면 빈 문자열을 돌려준다."""
     state.monster_hp = max(0, state.monster_hp - power)
+    if state.monster_hp == 0 and state.stage == 3 and not state.monster_revived:
+        state.monster_revived = True
+        state.monster_hp = max(1, round(state.monster_max_hp * ZOMBIE_REVIVE_RATE))
+        return f" / [WARN] kill 실패: {state.monster_name}가 되살아났다 (체력 {state.monster_hp})"
     if state.monster_hp == 0 and state.stage < max(STAGES):
         state.awaiting_upgrade = True
+    return ""
 
 
 def player_turn(state: BattleState, spell_key: Optional[str]) -> str:
@@ -162,21 +175,21 @@ def player_turn(state: BattleState, spell_key: Optional[str]) -> str:
             result = f"[ OK ] {spell.key} 크리티컬! 과전압으로"
         else:
             result = f"[ OK ] {spell.key} 실행:"
-        _hit_monster(state, power)
-        return f"{result} {state.monster_name}에게 {power} 데미지"
+        revive = _hit_monster(state, power)
+        return f"{result} {state.monster_name}에게 {power} 데미지{revive}"
     if spell.kind == "freeze":
         power = spell.power + state.bonus_attack
-        _hit_monster(state, power)
+        revive = _hit_monster(state, power)
         state.monster_frozen = True
-        return f"[ OK ] {spell.key} 실행: 프로세스 일시정지, {state.monster_name}에게 {power} 데미지"
+        return f"[ OK ] {spell.key} 실행: 프로세스 일시정지, {state.monster_name}에게 {power} 데미지{revive}"
     if spell.kind == "drain":
         power = spell.power + state.bonus_attack
         dealt = min(power, state.monster_hp)
-        _hit_monster(state, power)
+        revive = _hit_monster(state, power)
         before = state.player_hp
         state.player_hp = min(state.player_max_hp, state.player_hp + dealt)
         return (f"[ OK ] {spell.key} 실행: 리소스 훔치기, {state.monster_name}에게 {power} 데미지, "
-                f"체력 {state.player_hp - before} 회복")
+                f"체력 {state.player_hp - before} 회복{revive}")
     if spell.kind == "mana":
         before = state.player_mp
         state.player_mp = min(state.player_max_mp, state.player_mp + spell.power)
@@ -197,19 +210,31 @@ def monster_turn(state: BattleState) -> str:
     """몬스터가 반격한다. 전투 기록에 남길 문장을 돌려준다."""
     state.turn += 1
     state.player_mp = min(state.player_max_mp, state.player_mp + MP_REGEN)
+    # 메모리 누수: 살아 있는 슬라임은 몬스터 턴마다 체력이 늘어난다 (공격과 별개, 얼어 있어도 샌다)
+    leak = ""
+    if state.stage == 1 and 0 < state.monster_hp < state.monster_max_hp:
+        gained = min(SLIME_REGEN, state.monster_max_hp - state.monster_hp)
+        state.monster_hp += gained
+        leak = f" / 메모리 누수로 체력 +{gained}"
     if state.monster_frozen:
         state.monster_frozen = False
-        return f"[ OK ] 프로세스 일시정지: {state.monster_name}의 공격이 멈췄다 (0 데미지)"
+        return f"[ OK ] 프로세스 일시정지: {state.monster_name}의 공격이 멈췄다 (0 데미지){leak}"
     _, _, base_attack, empowered_attack = STAGES[state.stage]
-    damage = empowered_attack if state.monster_is_empowered else base_attack
-    attack_name = "강화 공격" if state.monster_is_empowered else "기본 공격"
+    # 커널 패닉: 드래곤은 체력이 낮아지면 강화 공격만 쓴다
+    raging = state.stage == 4 and state.monster_hp < state.monster_max_hp * DRAGON_RAGE_RATE
+    empowered = state.monster_is_empowered or raging
+    damage = empowered_attack if empowered else base_attack
+    attack_name = "폭주 공격" if raging else "강화 공격" if empowered else "기본 공격"
     state.monster_is_empowered = not state.monster_is_empowered
 
     if state.shield:
         state.shield = False
-        return f"[ OK ] 방화벽이 {state.monster_name}의 {attack_name}을 막았다 (0 데미지)"
+        return f"[ OK ] 방화벽이 {state.monster_name}의 {attack_name}을 막았다 (0 데미지){leak}"
+    # 버그: 고블린의 공격은 정해진 턴마다 엉뚱한 곳으로 빗나간다
+    if state.stage == 2 and state.turn % GOBLIN_MISS_EVERY == 0:
+        return f"[ OK ] 버그 발생: {state.monster_name}의 {attack_name}이 엉뚱한 곳으로 빗나갔다 (0 데미지)"
     state.player_hp = max(0, state.player_hp - damage)
-    return f"[WARN] {state.monster_name}의 {attack_name}: {damage} 데미지"
+    return f"[WARN] {state.monster_name}의 {attack_name}: {damage} 데미지{leak}"
 
 
 def room_event(state: BattleState, kind: str) -> str:
@@ -270,6 +295,40 @@ if __name__ == "__main__":
     assert "50 데미지" in critical_log
     print("[번개 확률 경계 확인] 0.20은 일반 공격, 0.199는 크리티컬")
     print("[번개 크리티컬 테스트]", critical_log)
+
+    # 몬스터 특징 (docs/CONCEPT.md)
+    slime = new_battle()
+    player_turn(slime, "fireball")
+    leak_log = monster_turn(slime)
+    print("[슬라임]", leak_log)
+    assert slime.monster_hp == 80 - 25 + SLIME_REGEN and "메모리 누수" in leak_log
+
+    goblin = new_battle()
+    advance_stage(goblin)
+    goblin.turn = GOBLIN_MISS_EVERY - 1  # 다음 몬스터 턴이 빗나가는 턴
+    miss_log = monster_turn(goblin)
+    print("[고블린]", miss_log)
+    assert goblin.player_hp == PLAYER_MAX_HP and "빗나갔다" in miss_log
+
+    zombie = new_battle()
+    advance_stage(zombie)
+    advance_stage(zombie)
+    zombie.monster_hp = 10
+    revive_log = player_turn(zombie, "fireball")
+    print("[좀비]", revive_log)
+    assert zombie.monster_hp == 60 and not zombie.awaiting_upgrade and "되살아났다" in revive_log
+    zombie.monster_hp = 10
+    player_turn(zombie, "fireball")
+    assert zombie.monster_hp == 0 and zombie.awaiting_upgrade  # 두 번째는 되살아나지 않음
+
+    dragon = new_battle()
+    for _ in range(3):
+        advance_stage(dragon)
+    dragon.monster_hp = 50  # 200의 30% 아래
+    rage_logs = [monster_turn(dragon), monster_turn(dragon)]
+    print("[드래곤]", rage_logs)
+    assert all("폭주 공격: 25" in log for log in rage_logs)
+    print("[몬스터 특징 확인] 슬라임 재생, 고블린 빗나감, 좀비 부활 1회, 드래곤 폭주 정상")
 
     state = new_battle()
 
