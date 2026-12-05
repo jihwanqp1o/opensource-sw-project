@@ -26,9 +26,9 @@ Python 설치 없이 실행할 수 있어요.
 ### 게임 흐름
 1. 타이틀 화면에서 Enter로 시작합니다.
 2. 몬스터(아스키 아트)와 양쪽 체력 게이지가 표시되면, 마이크에 주문을 외칩니다. (영창)
-3. 인식된 주문 이름이 큰 아스키 글씨로 출력되고, 몬스터 피격 연출과 함께 체력이 줄어듭니다.
+3. 주문마다 고유한 연출이 재생되고(fireball은 날아가는 불덩이와 폭발, lightning은 번개와 화면 번쩍임, ice는 번지는 서리, meteor는 떨어지는 운석과 화면 흔들림 등), 주문 이름이 큰 아스키 글씨로 나오며 몬스터 체력이 줄어듭니다.
 4. 몬스터가 반격합니다. 몬스터를 쓰러뜨릴 때까지 2~4를 반복합니다.
-5. 몬스터를 쓰러뜨리면 상점에서 스탯 하나를 강화하거나 새 주문 하나를 배웁니다. 주문마다 마나가 들어서, 강한 주문은 아껴 써야 합니다.
+5. 몬스터를 쓰러뜨리면 상점에서 스탯 하나를 강화하거나 새 주문 하나를 배웁니다. 주문마다 마나가 들어서, 강한 주문은 아껴 써야 합니다. 스테이지를 깰 때마다 권한이 guest → user → admin → root로 올라갑니다 (`PERMISSION GRANTED`).
 6. 던전(디렉터리 트리)의 갈림길에서 방향(left / right / forward)을 외쳐 다음 방을 고릅니다. 가는 길에 회복 샘(백업 파일: 체력 +40, 마나 +30)이나 보물(패치 파일: 주문 위력 +10, 최대 마나 +15, 크리티컬 +10%) 방이 있고, 다음 몬스터 방에 도착하면 2부터 반복합니다.
 7. 마지막 방 `/root`의 커널 패닉 드래곤까지 쓰러뜨리면 `SYSTEM RESTORED`, 도중에 체력이 0이 되면 `SEGMENTATION FAULT`.
 
@@ -132,7 +132,8 @@ pip install -r requirements.txt
 | `python -m ascii_art.monster` | 슬라임 아스키 아트 |
 | `python -m ascii_art.spell_text` | 큰 글씨 `FIREBALL` |
 | `python -m ascii_art.intro` | 부팅 오프닝이 한 줄씩 찍힘 (약 9초) |
-| `python -m ui.screen` | 가짜 값으로 그린 전투 화면 |
+| `python -m ui.screen` | 가짜 값으로 그린 전투 화면, 이어서 주문 8종과 몬스터 공격 연출이 차례로 재생됨 |
+| `python -m ui.effects` | 연출마다 프레임 수와 중간 프레임, 마지막에 `[ OK ] 모든 연출 프레임 생성 정상` |
 | `python -m ui.menu` | 타이틀, 주문 목록, 결과, 상점, 갈림길, 회복 샘 화면, TEST MODE 줄 |
 | `python -m world.dungeon` | 던전 방 목록과 갈 수 있는 길 8가지, 마지막에 `모두 4스테이지 순서대로 보스 방에서 끝남` |
 | `python -m voice.recognizer` | "fireball"이라고 말하면 `인식 결과: fireball` |
@@ -172,6 +173,7 @@ opensource-sw-project/
 │   └── spell_text.py        # 주문 이름 큰 글씨 (태웅)
 ├── ui/
 │   ├── screen.py            # rich 전투 화면: 체력바, 화면 분할, 피격 색 (수빈)
+│   ├── effects.py           # 주문 8종·몬스터 공격의 고유 연출 프레임 (지환)
 │   └── menu.py              # 타이틀, 주문 목록, 결과, 상점, 던전 화면, TEST MODE 줄 (수빈)
 ├── assets/monsters/         # 몬스터 이미지 (스테이지별: slime, goblin, zombie, dragon.png. 없으면 slime으로 대신)
 ├── assets/rooms/            # 던전 방 그림 (fork, spring, treasure.png. 없으면 글자만)

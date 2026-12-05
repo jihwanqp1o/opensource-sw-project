@@ -3,12 +3,14 @@ import sys
 import time
 
 from rich.console import Console, Group
+from rich.control import Control
 from rich import box
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from battle.engine import STAGES
+from battle.engine import (DRAGON_RAGE_RATE, GOBLIN_MISS_EVERY, SLIME_REGEN, STAGES,
+                           ZOMBIE_REVIVE_RATE)
 from battle.spells import SPELLS
 from world.dungeon import ROOMS
 
@@ -50,10 +52,17 @@ def _hp_bar(label, hp, max_hp, color=None, width=14):
 
 # 주문 큰 글씨(pyfiglet standard 글꼴)는 최대 6줄이다. 칸 높이를 고정해 화면이 들썩이지 않게 한다.
 SPELL_LINES = 6
-LOG_LINES = 3
+LOG_LINES = 4
+# 몬스터 칸 아래에 보여 줄 특징 안내 (docs/CONCEPT.md, 수치는 battle.engine에서 가져온다)
+TRAIT_HINTS = {
+    1: f"메모리 누수: 몬스터 턴마다 체력 +{SLIME_REGEN}",
+    2: f"버그: {GOBLIN_MISS_EVERY}턴마다 공격이 빗나감",
+    3: f"좀비 프로세스: 쓰러지면 체력 {ZOMBIE_REVIVE_RATE:.0%}로 한 번 되살아남",
+    4: f"커널 패닉: 체력 {DRAGON_RAGE_RATE:.0%} 아래에서 폭주 (강화 공격만)",
+}
 
 
-def _privilege_name(level):
+def privilege_name(level):
     """스테이지(권한 레벨)를 터미널 권한 이름으로 바꾼다. 몬스터를 쓰러뜨릴 때마다 한 단계 오른다."""
     if level <= 1:
         return "guest"
@@ -64,24 +73,28 @@ def _privilege_name(level):
     return "root"
 
 
-def _mana_cost_text(state):
-    """주문 비용을 두 개씩 묶고 잠긴 주문은 흐리게 만든다."""
-    known = set(getattr(state, "known_spells", ()))
-    level = getattr(state, "level", 1)
+def _action_width():
+    """ACTION 칸 안쪽 폭 (아래 줄을 기록 3 : ACTION 2로 나눈다)."""
+    return max(20, console.width * 2 // 5 - 4)
+
+
+def _mana_cost_text(state, width):
+    """배운 주문과 MP를 폭에 맞게 여러 줄로 나눈다. 지금 마나로 못 쓰는 주문은 흐린 빨강."""
+    known = getattr(state, "known_spells", list(SPELLS))
+    mp = getattr(state, "player_mp", None)
     rows = []
     row = Text()
-    for index, (key, spell) in enumerate(SPELLS.items()):
-        if index and index % 2 == 0:
+    for key in known:
+        cost = SPELLS[key].mana_cost
+        label = f"{key} {cost}"
+        if row and len(row) + 2 + len(label) > width:
             rows.append(row)
             row = Text()
         if row:
-            row.append(" / ", style="bright_green")
-
-        mana_cost = getattr(spell, "mana_cost", None)
-        label = f"{key}({mana_cost})" if mana_cost is not None else key
-        min_level = getattr(spell, "min_level", None)
-        locked = key not in known or (min_level is not None and level < min_level)
-        row.append(label, style="dim" if locked else "bright_green")
+            row.append("  ")
+        affordable = mp is None or mp >= cost
+        row.append(key, style="bold bright_green" if affordable else "dim red")
+        row.append(f" {cost}", style="bright_cyan" if affordable else "dim red")
     if row:
         rows.append(row)
     return rows
@@ -150,11 +163,13 @@ def _compact_monster_art(monster_art, max_lines):
     return "\n".join((*lines[:max_lines - 1], "..."))
 
 
-def render(state, monster_art, banner=None, logs=(), hit=False, prompt=""):
-    """전투 상태를 Rich 렌더러블로 만든다."""
+def render(state, monster_art, banner=None, logs=(), hit=False, prompt="",
+           banner_style=None, art_style=None, player_hit=False):
+    """전투 상태를 Rich 렌더러블로 만든다.
+    banner_style, art_style, player_hit는 연출(ui.effects)용: 주문 칸 색, 몬스터 그림 색, 플레이어 피격 표시."""
     logs = list(logs)
     stage = getattr(state, "stage", 1)
-    privilege = _privilege_name(stage)
+    privilege = privilege_name(stage)
     terminal_result = None
     if state.player_hp <= 0:
         terminal_result = "SEGMENTATION FAULT"
@@ -162,7 +177,10 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt=""):
         terminal_result = "SYSTEM RESTORED"
     promotion = bool(logs and "[ OK ] PERMISSION GRANTED" in logs[-1])
 
-    if terminal_result:
+    if banner is not None and banner_style:
+        # 연출 프레임은 정해 준 색 그대로 보여 준다 (승패 배너보다 먼저)
+        banner_text = banner
+    elif terminal_result:
         banner_text = _ascii_banner(terminal_result)
         banner_style = "bold bright_red" if state.player_hp <= 0 else "bold bright_green"
     elif promotion:
@@ -170,9 +188,9 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt=""):
         banner_style = "bold bright_green"
     else:
         banner_text = banner
-        banner_style = "bold bright_red" if hit else "bold bright_green"
+        banner_style = banner_style or ("bold bright_red" if hit else "bold bright_green")
 
-    cost_rows = _mana_cost_text(state)
+    cost_rows = _mana_cost_text(state, _action_width())
     action_lines = _action_lines(prompt, privilege, stage)
     spell_height = SPELL_LINES + 2 if banner_text else 3
     monster_art = _compact_monster_art(
@@ -180,10 +198,10 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt=""):
         _art_line_budget(state, spell_height, len(cost_rows) + len(action_lines)),
     )
     monster = Panel(
-        Text(monster_art, style="bold bright_red" if hit else "bright_green",
+        Text(monster_art, style=art_style or ("bold bright_red" if hit else "bright_green"),
              justify="center", no_wrap=True, overflow="crop"),
         title=f"[bold bright_green] {state.monster_name} [/]",
-        subtitle="[bold bright_red]HIT![/]" if hit else "[dim]ENEMY[/]",
+        subtitle="[bold bright_red]HIT![/]" if hit else f"[dim] {TRAIT_HINTS.get(stage, 'ENEMY')} [/]",
         box=box.ASCII,
         border_style="bright_red" if hit else "bright_green",
         padding=(0, 1),
@@ -237,9 +255,9 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt=""):
         status_content.append(Text(" | ".join(bonuses), style="bright_green"))
     status = Panel(
         Group(*status_content),
-        title="[bold bright_green] BATTLE STATUS [/]",
+        title="[bold bright_red] PLAYER HIT [/]" if player_hit else "[bold bright_green] BATTLE STATUS [/]",
         box=box.ASCII,
-        border_style="bright_green",
+        border_style="bright_red" if player_hit else "bright_green",
         padding=(0, 1),
     )
 
@@ -301,7 +319,7 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt=""):
     )
 
     bottom = Table.grid(expand=True, padding=(0, 1))
-    bottom.add_column(ratio=1, overflow="crop")
+    bottom.add_column(ratio=3, overflow="crop")
     bottom.add_column(ratio=2, overflow="crop")
     bottom.add_row(log, prompt_panel)
 
@@ -314,156 +332,43 @@ def show(*args, **kwargs):
     console.print(render(*args, **kwargs))
 
 
-def _hit_monster_art(monster_art):
-    """아트에 얼굴 문자가 있으면 피격 표정으로 바꾼다."""
-    for normal, hit in (
-        ("( o o )", "(>_<)"),
-        ("(o o)", "(>_<)"),
-        ("( O O )", "(>_<)"),
-        ("(O O)", "(>_<)"),
-        ("(o_o)", "(>_<)"),
-    ):
-        if normal in monster_art:
-            return monster_art.replace(normal, hit)
-    return f"***\n{monster_art}\n***"
-
-
-def play_turn_sequence(state, monster_art, spell_name, kind, logs=(),
-                       monster_hit=False, player_hit=False, prompt=""):
-    """미리 계산된 전투 결과를 바꾸지 않고 화면 연출만 재생한다."""
-    spell_frames = {
-        "attack": (
-            "  >=====>",
-            "      >>>====>",
-            "             >>>***",
-        ),
-        "shield": (
-            "     [===]",
-            "   [=======]",
-            " [===========]",
-        ),
-        "heal": (
-            "      +",
-            "    + + +",
-            "  + + + + +",
-        ),
-    }
-    if kind not in spell_frames:
-        raise ValueError(f"알 수 없는 주문 종류: {kind}")
-
-    for frame in spell_frames[kind]:
-        show(
-            state,
-            monster_art,
-            banner=f"[{spell_name}]  {frame}",
-            logs=logs,
-            prompt=prompt or "주문 발동!",
-        )
-        time.sleep(0.12)
-
-    if kind == "attack" and monster_hit:
-        hit_art = _hit_monster_art(monster_art)
-        for banner in (
-            "*** IMPACT! ***",
-            "* CRITICAL HIT *",
-            ".  '  *  +  *  '  .",
-        ):
-            show(
-                state,
-                hit_art,
-                banner=banner,
-                logs=logs,
-                hit=True,
-                prompt="몬스터 피격!",
-            )
-            time.sleep(0.1)
-            show(
-                state,
-                monster_art,
-                banner=banner,
-                logs=logs,
-                prompt="몬스터 피격!",
-            )
-            time.sleep(0.1)
-
-    if player_hit:
-        for banner in ("!!! COUNTER ATTACK !!!", "플레이어가 공격받았습니다!"):
-            show(
-                state,
-                monster_art,
-                banner=banner,
-                logs=logs,
-                hit=True,
-                prompt="플레이어 피격!",
-            )
-            time.sleep(0.1)
-            show(
-                state,
-                monster_art,
-                banner=banner,
-                logs=logs,
-                prompt="플레이어 피격!",
-            )
-            time.sleep(0.1)
-
-    show(
-        state,
-        monster_art,
-        logs=logs,
-        prompt=prompt or "입력 대기 중...",
-    )
+def show_frame(*args, **kwargs):
+    """연출 프레임용: 화면을 지우지 않고 맨 위부터 덮어써서 깜빡임을 줄인다. 인자는 render와 같다."""
+    console.control(Control.home())
+    console.print(render(*args, **kwargs))
 
 
 if __name__ == "__main__":
+    # 단독 실행: python -m ui.screen  (가짜 값으로 전투 화면을 그리고, 주문·몬스터 연출을 차례로 재생)
+    import os
     from types import SimpleNamespace
+
+    from ui import effects
 
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    delay = float(os.getenv("EFFECT_DELAY", "1.2")) / 10  # main.py와 같은 속도, 0이면 마지막 프레임만
 
     test_state = SimpleNamespace(
-        monster_name="화염 슬라임",
-        player_hp=57,
-        player_max_hp=100,
-        player_mp=25,
-        player_max_mp=40,
-        known_spells=["fireball", "lightning", "shield", "heal"],
-        experience=35,
-        experience_to_next=60,
-        level=3,
-        monster_hp=20,
-        monster_max_hp=80,
-        shield=True,
-        turn=4,
-        stage=1,
-        bonus_attack=10,
-        bonus_heal=15,
-        bonus_crit=0.15,
+        monster_name="메모리 누수 슬라임",
+        player_hp=57, player_max_hp=100, player_mp=25, player_max_mp=50,
+        known_spells=list(SPELLS),
+        monster_hp=20, monster_max_hp=80,
+        shield=True, turn=4, stage=1,
+        bonus_attack=10, bonus_heal=15, bonus_crit=0.15,
     )
-    test_art = "      .---.\n     ( o o )\n      \\___/"
-    test_cases = (
-        ("FIREBALL", "attack", True, False),
-        ("SHIELD", "shield", False, False),
-        ("HEAL", "heal", False, True),
-    )
-    for spell_name, kind, monster_hit, player_hit in test_cases:
-        test_logs = [
-            "전투 결과는 battle.engine에서 계산되었습니다.",
-            f"{spell_name} 효과 기록",
-            "마나가 부족하다! 마나가 회복될 때까지 주문을 사용할 수 없다.",
-        ]
-        play_turn_sequence(
-            test_state,
-            test_art,
-            spell_name,
-            kind,
-            logs=test_logs,
-            monster_hit=monster_hit,
-            player_hit=player_hit,
-            prompt="다음 주문을 입력하세요",
-        )
-    show(
-        test_state,
-        test_art,
-        logs=["[ OK ] PERMISSION GRANTED"],
-        prompt="권한 상승 완료",
-    )
+    test_art = "    .---.\n   ( o o )\n  /  ~  \\\n  \\_____/"
+    test_logs = ["[ OK ] fireball 실행: 25 데미지", "[WARN] 메모리 누수 슬라임의 기본 공격: 15 데미지",
+                 "[FAIL] 마나가 부족하다: meteor에 MP 30 필요 (현재 25). 턴이 넘어갑니다."]
+    show(test_state, test_art, logs=test_logs, prompt="STAGE 1/4 | 주문을 외치세요: fireball")
+
+    width = max(20, console.width - 4)
+    sequences = [effects.spell_frames(key, "[ OK ]", test_art, width) for key in SPELLS]
+    sequences.append(effects.monster_frames("[WARN] 슬라임의 기본 공격: 15 데미지", test_art, width))
+    for frames in sequences:
+        for frame in (frames if delay > 0 else frames[-1:]):
+            show_frame(test_state, frame.art or test_art, banner=frame.banner, banner_style=frame.style,
+                       art_style=frame.art_style, hit=frame.hit, player_hit=frame.player_hit,
+                       logs=test_logs, prompt="주문 발동!")
+            time.sleep(delay * frame.hold)
+    show(test_state, test_art, logs=["[ OK ] PERMISSION GRANTED: guest → user"], prompt="")

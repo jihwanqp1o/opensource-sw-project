@@ -14,7 +14,7 @@
 5. 경로나 설정 숫자를 코드에 직접 쓰지 않는다. `config.py`의 값을 쓰거나 거기에 추가하도록 안내한다.
 6. Vosk 모델(`models/`), `venv/`, `.env`, API 키는 저장소에 넣지 않는다.
 7. 코드를 줄 때는 **실행 명령**과 **정상이면 화면에 무엇이 보이는지**를 함께 알려 준다.
-   - 모듈 단독 확인: `python -m battle.engine`, `python -m ascii_art.monster`, `python -m ascii_art.spell_text`, `python -m ui.screen`, `python -m ui.menu`, `python -m voice.recognizer`
+   - 모듈 단독 확인: `python -m battle.engine`, `python -m ascii_art.monster`, `python -m ascii_art.spell_text`, `python -m ui.screen`, `python -m ui.effects`, `python -m ui.menu`, `python -m voice.recognizer`
    - 게임 전체: `python main.py --test` (테스트 모드: 키보드, 바로 전투), `python main.py` (플레이 모드: 타이틀 → 전투 → 결과, 마이크)
 8. 커밋 메시지는 접두사를 붙인다: `feat:` 새 기능, `fix:` 버그 수정, `docs:` 문서, `refactor:` 구조 변경. 예: `fix: 주문 이름 대소문자 인식 오류 수정`
 9. `main`에 직접 push하지 않는다. `feature/기능이름` 브랜치에서 작업하고 PR을 올린다.
@@ -25,12 +25,13 @@
 - 모듈끼리 주고받는 주문 값은 주문 key 문자열 (`"fireball"`, `"lightning"`, `"shield"`, `"heal"`). 주문 목록은 `SPELLS`에서 읽고 직접 나열하지 않는다
 - `battle.spells.SPELLS: dict[str, Spell]` / `Spell(key, display, kind, power, phrases, mana_cost, starter, desc)` (starter=False면 상점에서 배움)
 - `battle.engine`: `STAGES`(4연전), `new_battle(monster_hp_rate=1.0) -> BattleState`, `player_turn(state, spell_key | None) -> str` (None이면 턴 넘김), `monster_turn(state) -> str`, `get_shop_options(state) -> list[(번호, 설명)]`, `apply_upgrade(state, "1"~"7" 또는 주문 이름) -> str`, `winner(state) -> "player" | "monster" | None` (상태를 바꾸지 않음), `room_event(state, "spring" | "treasure") -> str` (던전 방 효과)
-  - `BattleState` 필수 필드: `monster_name, player_hp, player_max_hp, player_mp, player_max_mp, monster_hp, monster_max_hp, shield, turn, stage, awaiting_upgrade, bonus_attack, bonus_heal, bonus_crit, known_spells, monster_frozen`
+  - `BattleState` 필수 필드: `monster_name, player_hp, player_max_hp, player_mp, player_max_mp, monster_hp, monster_max_hp, shield, turn, stage, awaiting_upgrade, bonus_attack, bonus_heal, bonus_crit, known_spells, monster_frozen, monster_revived`
   - battle은 print하지 않는다
 - `voice.recognizer`: `VoiceListener(model_path, SPELLS, min_confidence=..., reject_unknown=..., device=..., timeout=..., on_status=...).listen(choices=None)`, `KeyboardListener(SPELLS).listen(choices=None)` → 주문 key 또는 None (`choices={말: key}`를 주면 그 말만 들음, 던전 방향용)
 - `world.dungeon`: `Room(key, kind, name, exits, stage)`, `ROOMS`, `START`, `KIND_LABELS`, `DIRECTION_PHRASES`, `get_room(key)`, `exits(key) -> [(방향, Room)]`, `move(key, 방향) -> key | None`. 화면 출력·전투 계산 없음
 - 몬스터 그림: 스테이지별 파일 이름은 `config.STAGE_MONSTER_IMAGES` (`assets/monsters/slime.png`, `goblin.png`, `zombie.png`, `dragon.png`). 파일만 넣으면 `main.py`가 연결하고, 없으면 슬라임 그림으로 대신 보여 준다
 - `ascii_art.monster.image_to_ascii(path, width=40) -> str`, `ascii_art.spell_text.spell_banner(text) -> str` (영어만), `ascii_art.intro.boot_lines() -> list[(str, float)]`
-- `ui.screen.render(state, monster_art, banner=None, logs=(), hit=False, prompt="")`, `ui.screen.show(...)` 같은 인자
+- `ui.screen.render(state, monster_art, banner=None, logs=(), hit=False, prompt="", banner_style=None, art_style=None, player_hit=False)`, `ui.screen.show(...)`·`ui.screen.show_frame(...)` 같은 인자, `ui.screen.privilege_name(stage) -> "guest" | "user" | "admin" | "root"`
+- `ui.effects.spell_frames(spell_key, log, art, width) -> list[Frame]`, `ui.effects.monster_frames(log, art, width) -> list[Frame]`: 주문·몬스터 연출 프레임 (화면에 그리지 않음, 결과는 기록 문장에서 읽기만 함)
 - `ui.menu.fork_screen(room, exits, path, art="")`, `ui.menu.room_screen(room, log, art="")`: 던전 갈림길과 회복 샘·보물 방 화면
   - ui는 게임 로직을 계산하지 않는다
