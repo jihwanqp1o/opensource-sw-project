@@ -306,9 +306,9 @@ def _tip(state, stage):
         if can("shield"):
             return "MP 부족: shield 로 버티면 MP +10"
         return "MP 부족: 이번 턴을 넘기면 MP +10"
-    raging = stage == 4 and state.monster_hp < state.monster_max_hp * DRAGON_RAGE_RATE
-    guarded = state.shield or getattr(state, "monster_frozen", False)
-    if (getattr(state, "monster_is_empowered", False) or raging) and not guarded:
+    # TARGET 칸의 예고와 같은 판단: 얼음·방화벽·고블린 빗나감이면 막을 필요가 없다
+    upcoming = _next_attack(state, stage)
+    if upcoming and upcoming[0].startswith("강화"):
         guards = [k for k in ("shield", "ice") if can(k)]
         if guards:
             return f"다음 공격이 강함: {' / '.join(guards)} 로 막기"

@@ -4,6 +4,7 @@
       python main.py --demo  플레이 모드 + 빠른 모드 (몬스터 체력을 줄여 2분 안팎에 끝남)
       python main.py --test  테스트 모드 (개발용: 바로 전투, 키보드, 화면 위에 TEST MODE)
       python main.py --auto  자동 시연 (마이크 없이 컴퓨터가 혼자 한 판을 플레이, 발표 백업용)
+      python main.py --gallery  도감 (주문 8개의 연출과 몬스터 4마리의 특징 행동을 하나씩 또는 전부 보기)
 """
 import argparse
 import copy
@@ -39,8 +40,8 @@ import config
 from ascii_art.intro import boot_lines, ending_lines
 from ascii_art.monster import image_to_ascii
 from ascii_art.spell_text import spell_banner
-from battle.engine import (STAGES, apply_upgrade, get_reward_cards, level_up, monster_turn, new_battle,
-                           player_turn, winner)
+from battle.engine import (STAGES, advance_stage, apply_upgrade, get_reward_cards, level_up, monster_turn,
+                           new_battle, player_turn, winner)
 from battle.spells import SPELLS
 from ui import effects, menu, screen, sound
 from voice.autopilot import AutoPilot
@@ -235,6 +236,33 @@ def rank(won, recognized, missed, hp, max_hp):
     return "B"
 
 
+def play_frames(frames, draw):
+    """연출 프레임을 차례로 그린다 (전투와 도감이 함께 씀). draw(그리기 인자..., frame=True)로 한 장씩 그린다.
+    EFFECT_DELAY가 0이면(CI) 건너뛰고 False를 돌려준다."""
+    if config.EFFECT_DELAY <= 0:
+        return False
+    step = config.EFFECT_DELAY / 6  # hold 1 = 0.2초 (기본 EFFECT_DELAY 1.2 기준)
+    last = None
+    for f in frames:
+        # 맞는 순간에 효과음 (몬스터 피격 / 내가 맞음). 같은 장면이 이어지면 한 번만
+        now = "hit" if f.hit else "damage" if f.player_hit else None
+        if now and now != last:
+            sound.play(now)
+        last = now
+        draw(banner=f.banner, banner_style=f.style, art=f.art, art_style=f.art_style,
+             hit=f.hit, player_hit=f.player_hit, popup=f.popup, popup_style=f.popup_style,
+             shown=f.shown, frame=True)
+        time.sleep(step * f.hold)
+    return True
+
+
+def take_snapshot(state):
+    """턴 전후로 바뀐 값을 비교해 결과 카드(effects.result_frames)에 넘긴다.
+    얼음·방화벽 표시도 담아서, 연출이 끝나기 전에는 주문 전 상태로 보이게 한다."""
+    return {"monster_hp": state.monster_hp, "player_hp": state.player_hp, "player_mp": state.player_mp,
+            "monster_frozen": state.monster_frozen, "shield": state.shield}
+
+
 def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0, intro_arts=None):
     """4연전 한 판을 진행하고 (이겼는지, 결과 통계)를 돌려준다. intro_arts를 주면 스테이지마다 소개 카드를 보여 준다."""
     state = new_battle(monster_hp_rate)
@@ -269,28 +297,10 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0, intro
             screen.show(view, art, **kwargs)
 
     def play(frames):
-        """연출 프레임을 차례로 그린다. EFFECT_DELAY가 0이면(CI) 건너뛰고 False를 돌려준다."""
-        if config.EFFECT_DELAY <= 0:
-            return False
-        step = config.EFFECT_DELAY / 6  # hold 1 = 0.2초 (기본 EFFECT_DELAY 1.2 기준)
-        last = None
-        for f in frames:
-            # 맞는 순간에 효과음 (몬스터 피격 / 내가 맞음). 같은 장면이 이어지면 한 번만
-            now = "hit" if f.hit else "damage" if f.player_hit else None
-            if now and now != last:
-                sound.play(now)
-            last = now
-            draw(logs=logs, banner=f.banner, banner_style=f.style, art=f.art, art_style=f.art_style,
-                 hit=f.hit, player_hit=f.player_hit, popup=f.popup, popup_style=f.popup_style,
-                 shown=f.shown, frame=True)
-            time.sleep(step * f.hold)
-        return True
+        return play_frames(frames, lambda **kwargs: draw(logs=logs, **kwargs))
 
     def snapshot():
-        # 턴 전후로 바뀐 값을 비교해 결과 카드(effects.result_frames)에 넘긴다
-        # 얼음·방화벽 표시도 담아서, 연출이 끝나기 전에는 주문 전 상태로 보이게 한다
-        return {"monster_hp": state.monster_hp, "player_hp": state.player_hp, "player_mp": state.player_mp,
-                "monster_frozen": state.monster_frozen, "shield": state.shield}
+        return take_snapshot(state)
 
     def effect_width():
         return max(20, screen.console.width - 4)  # SPELL 칸 안쪽 폭 (테두리 2 + 여백 2)
@@ -391,6 +401,167 @@ def show_page(renderable, pilot=None, answer="", hold=2):
     return input("> ").strip().lower()
 
 
+# ---------- 도감: 주문 연출과 몬스터 특징 행동을 하나씩 보여 준다 (규칙은 실제 전투 엔진 그대로) ----------
+
+def gallery_words():
+    """도감에서 몬스터를 고를 때 쓰는 영어 이름 (그림 파일 이름과 같다. 예: {1: "slime"})"""
+    return {stage: os.path.splitext(config.STAGE_MONSTER_IMAGES.get(stage, ""))[0] for stage in STAGES}
+
+
+def gallery_items():
+    """도감 번호 순서: 주문(1~8) 다음 몬스터(9~12). [("spell", 주문) 또는 ("monster", 스테이지)]"""
+    return [("spell", key) for key in SPELLS] + [("monster", stage) for stage in STAGES]
+
+
+def gallery_pick(answer):
+    """도감 입력 → ("spell", 주문) / ("monster", 스테이지) / None. 번호, 주문 이름, 몬스터 영어·한글 이름을 받는다."""
+    answer = answer.strip().lower()
+    items = gallery_items()
+    if answer.isdigit() and 1 <= int(answer) <= len(items):
+        return items[int(answer) - 1]
+    for key, spell in SPELLS.items():
+        if answer in (key, spell.display.lower(), *spell.phrases):
+            return "spell", key
+    for stage, word in gallery_words().items():
+        if answer and (answer == word or answer in STAGES[stage][0]):
+            return "monster", stage
+    return None
+
+
+def gallery_state(stage):
+    """도감용 전투 상태: 그 스테이지 몬스터, 주문 8개를 모두 배운 마법사."""
+    state = new_battle()
+    while state.stage < stage:
+        advance_stage(state)
+    state.known_spells = list(SPELLS)
+    return state
+
+
+class Gallery:
+    """도감 한 장면: 전투 화면에 상태를 그리고, 실제 엔진으로 주문·몬스터 턴을 돌려 전투와 같은 연출을 보여 준다."""
+
+    def __init__(self, state, art, auto):
+        self.state, self.art, self.auto = state, art, auto
+        self.logs = []
+
+    def draw(self, frame=False, shown=None, art=None, **kwargs):
+        # art: 연출 중 잠깐 바꾼 몬스터 그림, shown: 이 프레임에서만 다르게 보여 줄 값 (전투의 draw와 같다)
+        view = copy.copy(self.state)
+        for name, value in (shown or {}).items():
+            setattr(view, name, value)
+        (screen.show_frame if frame else screen.show)(view, art or self.art, logs=self.logs, **kwargs)
+
+    def pause(self, prompt, hold=1.0):
+        """다음 장면 전에 잠깐 멈춘다 (화면 아래 명령 칸에 무엇을 보여 줄지 안내)."""
+        self.draw(prompt=prompt)
+        time.sleep(config.EFFECT_DELAY * hold)
+
+    def cast(self, key):
+        """마법사가 key 주문을 쓴다 (전투의 1~2단계와 같은 연출과 소리)."""
+        before = take_snapshot(self.state)
+        log = player_turn(self.state, key)
+        self.logs.append(log)
+        width = max(20, screen.console.width - 4)
+        frames = effects.cast_frames(key, log, "auto", SPELLS, before, take_snapshot(self.state), width)
+        frames += effects.spell_frames(key, log, self.art, width)
+        for f in frames:
+            f.shown = f.shown or before
+        frames += effects.result_frames(log, self.state.monster_name, before, take_snapshot(self.state))
+        sound.play(sound.KIND_SOUNDS.get(SPELLS[key].kind, "cast"))
+        if not play_frames(frames, self.draw):
+            self.draw()
+
+    def enemy(self):
+        """몬스터가 한 번 행동한다 (전투의 3단계와 같은 연출과 소리)."""
+        before = take_snapshot(self.state)
+        name = self.state.monster_name
+        log = monster_turn(self.state)
+        self.logs.append(log)
+        frames = effects.enemy_frames(name)
+        frames += effects.monster_frames(log, self.art, max(20, screen.console.width - 4))
+        for f in frames:
+            f.shown = f.shown or before
+        frames += effects.result_frames(log, name, before, take_snapshot(self.state))
+        if before["shield"] and not self.state.shield:
+            sound.play("block")
+        if not play_frames(frames, self.draw):
+            self.draw()
+
+    def finish(self):
+        """장면 끝: 자동 재생이면 잠깐 보여 주고, 아니면 Enter를 기다린다."""
+        if self.auto:
+            self.pause("도감 | 자동 재생 중 (Ctrl+C 종료)", hold=1.5)
+            return
+        self.draw(prompt="도감 | [Enter] 도감 목록으로")
+        input("> ")
+
+
+def gallery_spell(key, arts, auto=False):
+    """주문 하나: 1스테이지 슬라임에게 써서 연출과 결과를 보여 준다."""
+    state = gallery_state(1)
+    state.player_hp = state.player_max_hp * 6 // 10  # heal·drain 회복이 보이게 체력을 조금 깎아 둔다
+    if SPELLS[key].kind == "mana":
+        state.player_mp = 10  # focus 마나 회복이 보이게
+    scene = Gallery(state, arts[1], auto)
+    spell = SPELLS[key]
+    scene.logs.append(f"[ OK ] 도감: {spell.display} | MP {spell.mana_cost} | {spell.desc}")
+    scene.pause(f"도감 | {spell.display} 시전 준비...")
+    scene.cast(key)
+    scene.finish()
+
+
+def gallery_monster(stage, arts, intro_arts, auto=False):
+    """몬스터 하나: 스테이지 소개 카드 뒤에 그 몬스터의 특징 행동을 실제 엔진으로 재현한다 (menu.GALLERY_MONSTER_SHOWS)."""
+    show_stage_intro(stage, intro_arts)
+    state = gallery_state(stage)
+    scene = Gallery(state, arts[stage], auto)
+    scene.logs.append(f"[ OK ] 도감: {state.monster_name} | {screen.TRAIT_HINTS.get(stage, '')}")
+    if stage == 1:
+        state.monster_hp -= 20  # 체력이 줄어 있어야 메모리 누수로 차오르는 게 보인다
+        scene.pause("도감 | 슬라임의 공격과 메모리 누수")
+        scene.enemy()
+    elif stage == 2:
+        state.turn = 1  # 첫 공격은 맞고, 다음 공격(3턴째)은 버그로 빗나간다
+        scene.pause("도감 | 고블린의 공격")
+        scene.enemy()
+        scene.pause("도감 | 다음 공격은 빗나갈 차례 (TARGET 칸 예고)")
+        scene.enemy()
+    elif stage == 3:
+        state.monster_hp = 10  # fireball 한 방에 쓰러졌다가 되살아난다
+        scene.pause("도감 | fireball로 쓰러뜨리면...")
+        scene.cast("fireball")
+    else:
+        state.monster_hp = state.monster_max_hp // 4  # 체력 30% 아래: 폭주 (늘 강화 공격, 그림이 깨진다)
+        scene.pause("도감 | 체력이 낮아진 드래곤의 폭주 공격")
+        scene.enemy()
+    scene.finish()
+
+
+def gallery_mode(arts):
+    """도감 목록: 번호나 이름으로 하나를 골라 보거나, A로 전부 차례로 자동 재생한다. Enter나 Q로 돌아간다."""
+    intro_arts = load_monster_arts(intro_art_lines(), screen.console.width - 8)
+
+    def show(item, auto):
+        kind, value = item
+        if kind == "spell":
+            gallery_spell(value, arts, auto)
+        else:
+            gallery_monster(value, arts, intro_arts, auto)
+
+    while True:
+        answer = show_page(menu.gallery_screen(SPELLS, gallery_words())).strip().lower()
+        if answer in ("", "q"):
+            return
+        sound.play("select")
+        if answer == "a":
+            for item in gallery_items():
+                show(item, auto=True)
+            continue
+        item = gallery_pick(answer)
+        if item:
+            show(item, auto=False)
+
+
 def play_mode(listener, arts, input_mode, monster_hp_rate):
     """시연용 흐름: 오프닝 → 타이틀 → 미션 안내 → (스테이지 소개 → 전투) x4 → 결과 → 타이틀. 자동 시연은 한 판 뒤 끝난다."""
     pilot = listener if isinstance(listener, AutoPilot) else None
@@ -403,6 +574,8 @@ def play_mode(listener, arts, input_mode, monster_hp_rate):
             return
         if key == "h":
             show_page(menu.spell_list_screen(SPELLS))
+        elif key == "g":
+            gallery_mode(arts)
         elif key == "":
             # 시연 중 실수로 다른 키를 눌러도 시작되지 않게 Enter만 받는다
             sound.play("select")
@@ -427,6 +600,8 @@ def main():
     parser.add_argument("--auto", action="store_true",
                         help="자동 시연: 마이크 없이 컴퓨터가 혼자 한 판을 플레이하며 주문 연출을 보여 준다 "
                              "(AUTO_HP_RATE 체력, Ctrl+C로 종료)")
+    parser.add_argument("--gallery", action="store_true",
+                        help="도감: 주문 8개의 연출과 몬스터 4마리의 특징 행동을 하나씩 또는 전부 보기")
     args = parser.parse_args()
 
     maximize_window()
@@ -436,6 +611,9 @@ def main():
     arts = load_monster_arts()
 
     try:
+        if args.gallery:
+            gallery_mode(arts)  # 도감은 키보드로만 고르므로 마이크를 열지 않는다
+            return
         listener = make_listener(input_mode)  # 마이크 안내에서 Ctrl+C를 눌러도 오류 없이 끝나게 try 안에서 만든다
         if args.test:
             won, _ = run_battle(listener, arts, input_mode, test_mode=True,
