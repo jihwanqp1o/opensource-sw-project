@@ -106,32 +106,111 @@ def _split_prompt(prompt):
     return first, [line for line in lines[1:] if line]
 
 
-def _enemy_badges(state, stage):
-    """적 상태를 한눈에: 다음 공격 세기, 얼음, 커널 패닉 폭주, 부활 여부 (값은 state와 STAGES에서 읽기만 한다)."""
-    badges = Text(no_wrap=True, overflow="crop", justify="center")
+def _next_attack(state, stage, ahead=0):
+    """몬스터의 ahead+1번째 다음 행동 예고 (글, 색). battle.engine.monster_turn이 확인하는 순서 그대로:
+    얼음 → 방화벽 → 고블린 빗나감 → 공격 (강화 공격은 한 턴 걸러, 폭주 중인 드래곤은 늘). 값은 읽기만 한다.
+    얼음과 방화벽은 바로 다음 공격에만 걸리고, 그 뒤는 지금 체력 그대로라고 보고 예고한다."""
+    if state.monster_hp <= 0 or stage not in STAGES:
+        return None
+    _, _, base_attack, empowered_attack = STAGES[stage]
+    frozen = getattr(state, "monster_frozen", False)
+    if ahead == 0 and frozen:
+        return "멈춤 (얼음)", "black on cyan"
+    if ahead == (1 if frozen else 0) and getattr(state, "shield", False):  # 얼어서 멈춘 턴에는 방화벽이 남는다
+        return "방화벽이 막음", "black on bright_cyan"
+    if stage == 2 and (state.turn + 1 + ahead) % GOBLIN_MISS_EVERY == 0:
+        return "빗나갈 차례 (버그)", "black on bright_yellow"
+    # 강화 여부는 공격할 때마다 바뀐다 (얼어서 멈춘 턴은 바뀌지 않음)
+    flips = ahead - 1 if frozen else ahead
+    empowered = getattr(state, "monster_is_empowered", False) != (flips % 2 == 1)
+    if empowered or _raging(state, stage):
+        return f"강화 공격 {empowered_attack} 데미지", "bold white on red"
+    return f"공격 {base_attack} 데미지", "black on yellow"
 
-    def add(label, style):
+
+def _raging(state, stage):
+    return stage == 4 and 0 < state.monster_hp < state.monster_max_hp * DRAGON_RAGE_RATE
+
+
+def _status_badges(state, stage):
+    """적에게 걸린 상태 (얼음, 커널 패닉 폭주, 부활) → [(글, 색)]"""
+    badges = []
+    if getattr(state, "monster_frozen", False):
+        badges.append(("FROZEN", "black on cyan"))
+    if _raging(state, stage):
+        badges.append(("KERNEL PANIC", "bold white on red"))
+    if getattr(state, "monster_revived", False):
+        badges.append(("RESPAWNED", "black on bright_yellow"))
+    return badges
+
+
+def _enemy_badges(state, stage):
+    """창이 좁아 TARGET 칸이 없을 때 그림 아래에 한 줄로: 다음 행동과 상태."""
+    badges = Text(no_wrap=True, overflow="crop", justify="center")
+    upcoming = _next_attack(state, stage)
+    items = ([(f"다음: {upcoming[0]}", upcoming[1])] if upcoming else []) + _status_badges(state, stage)
+    for label, style in items:
         if badges:
             badges.append("  ")
         badges.append(f" {label} ", style=style)
-
-    frozen = getattr(state, "monster_frozen", False)
-    raging = stage == 4 and 0 < state.monster_hp < state.monster_max_hp * DRAGON_RAGE_RATE
-    if state.monster_hp > 0 and stage in STAGES:
-        _, _, base_attack, empowered_attack = STAGES[stage]
-        if frozen:
-            add("다음 공격: 멈춤", "black on cyan")
-        elif getattr(state, "monster_is_empowered", False) or raging:
-            add(f"다음 공격: 강화 {empowered_attack} 데미지", "bold white on red")
-        else:
-            add(f"다음 공격: {base_attack} 데미지", "black on yellow")
-    if frozen:
-        add("FROZEN", "black on cyan")
-    if raging:
-        add("KERNEL PANIC", "bold white on red")
-    if getattr(state, "monster_revived", False):
-        add("RESPAWNED", "black on bright_yellow")
     return badges
+
+
+def _target_width():
+    """몬스터 옆 TARGET 정보 칸 폭. 창이 좁으면 0 (정보 칸 없이 그림 아래에 배지 한 줄)."""
+    return 0 if console.width < 90 else max(34, min(46, console.width // 4))
+
+
+def _target_panel(state, stage, height, hit=False):
+    """몬스터 옆 정보 칸: 정체, 특징, 다음 행동 예고, 상태, 남은 적. 무엇을 조심해야 할지 한눈에 보이게 한다."""
+    hint = TRAIT_HINTS.get(stage, "")
+    kind = hint.split(": ", 1)[0].split("| ")[-1]  # "특징 | 버그: 3턴마다 ..." → "버그"
+    trait = hint.split(": ", 1)[-1]
+    rows = []
+
+    def label(name):
+        return Text(name, style="bold bright_green")
+
+    rows.append(label("정체"))
+    rows.append(Text(f" {kind}", style="bold bright_white"))
+    rows.append(label("특징"))
+    rows.append(Text(f" {trait}", style="yellow"))
+    rows.append(Text(""))
+    rows.append(label("다음 행동 예고"))
+    # 창이 넉넉하면 3턴 앞까지 (언제 막아야 할지 미리 보이게)
+    for ahead in range(3 if height >= 18 else 1):
+        upcoming = _next_attack(state, stage, ahead)
+        next_text = Text(no_wrap=True, overflow="crop")
+        next_text.append(" 다음 턴 " if ahead == 0 else f" {ahead + 1}턴 뒤 ", style="bright_white" if ahead == 0 else "dim")
+        if upcoming:
+            # 바로 다음 행동은 배지(배경색), 그 뒤는 같은 색 글자만 써서 덜 눈에 띄게
+            next_text.append(f" {upcoming[0]} ", style=upcoming[1] if ahead == 0 else upcoming[1].split(" on ")[-1])
+        else:
+            next_text.append("없음 (쓰러짐)", style="dim")
+        rows.append(next_text)
+        if not upcoming:
+            break
+    rows.append(label("상태"))
+    status = Text(" ")
+    for index, (name, style) in enumerate(_status_badges(state, stage)):
+        if index:
+            status.append(" ")
+        status.append(f" {name} ", style=style)
+    if not status.plain.strip():
+        status.append("정상", style="dim")
+    rows.append(status)
+    rows.append(Text(""))
+    left = len(STAGES) - stage + 1
+    rows.append(Text.assemble(("남은 적 ", "bold bright_green"), (f"{left}마리", "bright_white"),
+                              ("  (보스 포함)" if stage < len(STAGES) else "  (마지막!)", "dim")))
+    return Panel(
+        Group(*rows),
+        title="[bold bright_red] TARGET | HIT! [/]" if hit else "[bold bright_green] TARGET [/]",
+        box=box.ASCII,
+        border_style="bright_red" if hit else "bright_green",
+        height=height,
+        padding=(0, 1),
+    )
 
 
 def _bonus_text(state):
@@ -295,7 +374,14 @@ def monster_art_lines():
     """몬스터 그림에 쓸 수 있는 줄 수 (주문 8개를 다 배워 명령 칸이 가장 클 때 기준). main.py가 그림 크기를 정할 때 쓴다."""
     bottom_height = 1 + len(SPELLS) + 1 + 2  # 할 일 + 주문 + 안내 한 줄 + 테두리
     enemy_height = console.height - (SPELL_LINES + 2) - bottom_height - 1
-    return max(4, enemy_height - 2 - 4)  # 테두리 2, 진행도 1, 빈 줄 + HP + 배지 3
+    extra = 3 if _target_width() else 4  # 진행도 1, 빈 줄 + HP (+ 좁은 창이면 배지 한 줄)
+    return max(4, enemy_height - 2 - extra)
+
+
+def monster_art_cols():
+    """몬스터 그림에 쓸 수 있는 칸 수 (옆의 TARGET 칸을 뺀 폭). main.py가 그림 폭을 정할 때 쓴다."""
+    target = _target_width()
+    return max(20, console.width - 4 - (target + 1 if target else 0))
 
 
 def render(state, monster_art, banner=None, logs=(), hit=False, prompt="",
@@ -378,7 +464,9 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt="",
     # ---------- 위: 적 (남은 높이를 모두 쓴다) ----------
     # -1: 화면 맨 아래 마이크 상태 줄("듣는 중...") 자리. 없으면 창이 한 줄 밀려 맨 윗줄이 잘린다
     enemy_height = max(7, console.height - message_height - bottom_height - 1)
-    art_lines = max(1, enemy_height - 2 - 4)  # 테두리 2, 진행도 1, 빈 줄 + HP + 배지 3
+    target_width = _target_width()
+    # 테두리 2, 진행도 1, 빈 줄 + HP 2 (+ TARGET 칸이 없으면 배지 한 줄)
+    art_lines = max(1, enemy_height - 2 - (3 if target_width else 4))
     art = _art_rows(monster_art, art_lines)
     # 그림을 칸 가운데에 두고, HP와 배지는 늘 칸 맨 아래에 둔다 (위아래를 빈 줄로 채워 높이를 고정)
     pad = art_lines - len(art)
@@ -396,13 +484,25 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt="",
             art_text.append(popup_lines[index - top], style=popup_style or "bold bright_yellow")
         else:
             _append_art_line(art_text, line, colors, art_style)
-    hp_line = _gauge("HP", state.monster_hp, state.monster_max_hp, max(10, min(40, console.width // 3)))
+    art_cols = console.width - 4 - (target_width + 1 if target_width else 0)
+    hp_line = _gauge("HP", state.monster_hp, state.monster_max_hp, max(10, min(40, art_cols * 2 // 3)))
     hp_line.justify = "center"
+    route = route_line(stage, len(STAGES) if terminal_result == "SYSTEM RESTORED" else 0)
+    if target_width:
+        # 왼쪽은 몬스터 그림과 HP, 오른쪽은 TARGET 정보 칸
+        body = Table.grid(expand=True, padding=(0, 1, 0, 0))
+        body.add_column(ratio=1)
+        body.add_column(width=target_width)
+        body.add_row(Group(art_text, Text(""), hp_line), _target_panel(state, stage, enemy_height - 3, hit))
+        content = Group(route, body)
+        subtitle = "[bold bright_red] HIT! [/]" if hit else None
+    else:
+        content = Group(route, art_text, Text(""), hp_line, _enemy_badges(state, stage))
+        subtitle = "[bold bright_red] HIT! [/]" if hit else f"[yellow] {TRAIT_HINTS.get(stage, '')} [/]"
     enemy = Panel(
-        Group(route_line(stage, len(STAGES) if terminal_result == "SYSTEM RESTORED" else 0),
-              art_text, Text(""), hp_line, _enemy_badges(state, stage)),
+        content,
         title=f"[bold bright_white] ENEMY | {state.monster_name} [/][bright_green] STAGE {stage}/{len(STAGES)} | TURN {state.turn} [/]",
-        subtitle="[bold bright_red] HIT! [/]" if hit else f"[yellow] {TRAIT_HINTS.get(stage, '')} [/]",
+        subtitle=subtitle,
         box=box.ASCII,
         border_style="bright_red" if hit else "bright_green",
         height=enemy_height,
@@ -458,3 +558,27 @@ if __name__ == "__main__":
                        logs=test_logs, prompt="주문 발동!")
             time.sleep(delay * frame.hold)
     show(test_state, test_art, logs=["[ OK ] PERMISSION GRANTED: guest -> user"], prompt="")
+
+    # 다음 행동 예고가 전투 엔진의 실제 결과와 같은지 확인 (얼음·방화벽·강화·빗나감·폭주 조합을 무작위로)
+    import copy
+    import random
+
+    from battle import engine
+
+    rng = random.Random(1)
+    for _ in range(500):
+        check = engine.new_battle()
+        check.stage = rng.randint(1, len(STAGES))
+        check.monster_max_hp, check.monster_hp = 100, rng.randint(1, 100)
+        check.turn, check.monster_is_empowered = rng.randint(1, 9), rng.random() < 0.5
+        check.monster_frozen, check.shield = rng.random() < 0.3, rng.random() < 0.3
+        check.player_hp = check.player_max_hp = 10 ** 6
+        sim = copy.deepcopy(check)
+        for ahead in range(3):
+            label = _next_attack(check, check.stage, ahead)[0]
+            log = engine.monster_turn(sim)
+            sim.monster_hp = check.monster_hp  # 예고는 지금 체력 그대로라고 보고 한다
+            expected = ("멈춤" if "일시정지" in log else "방화벽" if "방화벽이" in log else "빗나갈" if "빗나갔다" in log
+                        else "강화" if "강화 공격" in log or "폭주 공격" in log else "공격")
+            assert label.startswith(expected), (label, log)
+    print("[ OK ] 다음 행동 예고가 전투 엔진 결과와 일치")

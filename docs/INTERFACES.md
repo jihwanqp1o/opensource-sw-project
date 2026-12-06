@@ -89,7 +89,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 `ui/screen.py`
 | 함수 | 인자 → 반환 | 설명 |
 |---|---|---|
-| `render(state, monster_art, banner=None, logs=(), hit=False, prompt="", banner_style=None, art_style=None, player_hit=False, popup=None, popup_style=None)` | → rich 렌더러블 | 화면 한 장 만들기 (위 ENEMY, 가운데 MESSAGE, 아래 PLAYER와 COMMAND, 창 높이를 끝까지 씀). `banner_style`부터는 연출용 (메시지 창 색, 몬스터 그림 색, 플레이어 피격 표시, 몬스터 위에 띄울 큰 글씨와 색) |
+| `render(state, monster_art, banner=None, logs=(), hit=False, prompt="", banner_style=None, art_style=None, player_hit=False, popup=None, popup_style=None)` | → rich 렌더러블 | 화면 한 장 만들기 (위 ENEMY: 왼쪽 몬스터 그림과 HP, 오른쪽 TARGET 칸(정체·특징·다음 행동 예고·상태·남은 적, 창 폭 90칸 미만이면 그림 아래 배지 한 줄), 가운데 MESSAGE, 아래 PLAYER와 COMMAND, 창 높이를 끝까지 씀). `banner_style`부터는 연출용 (메시지 창 색, 몬스터 그림 색, 플레이어 피격 표시, 몬스터 위에 띄울 큰 글씨와 색) |
 | `show(...)` | 인자는 `render`와 같음 | 화면 지우고 그리기 |
 | `show_frame(...)` | 인자는 `render`와 같음 | 연출 프레임: 지우지 않고 덮어써서 깜빡임 줄이기 |
 | `privilege_name(stage)` | → `"guest"` / `"user"` / `"admin"` / `"root"` | 스테이지별 권한 등급 |
@@ -98,6 +98,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `route_line(stage, cleared=0)` | → rich `Text` | 진행도 줄 `GOAL [v] /home -> [>] /tmp -> [ ] /var/log -> [ ] /root BOSS`. `cleared`는 쓰러뜨린 수 (0이면 `stage - 1`, -1이면 아무것도 안 깸). 전투 화면 ENEMY 칸 맨 위, 타이틀·스테이지 소개·결과 화면에 쓰임 |
 | `STAGE_PATHS`, `TRAIT_HINTS` | `dict[int, str]` | 스테이지별 경로(`/home` 등)와 몬스터 특징 문구 |
 | `monster_art_lines()` | → 줄 수 | 지금 창에서 몬스터 그림에 쓸 수 있는 줄 수. `main.py`가 그림 크기를 정할 때 씀 |
+| `monster_art_cols()` | → 칸 수 | 몬스터 그림에 쓸 수 있는 폭 (오른쪽 TARGET 정보 칸을 뺀 폭) |
 | `colored_art(art, style=None)` | → rich `Text` | 몬스터 그림을 원래 색으로 칠한 글자 (스테이지 소개 카드 등). 전투 화면도 `art_style`이 없으면 그림 원래 색으로 칠함 |
 
 `ui/effects.py` (주문·몬스터 연출. 화면을 그리지 않고 프레임 목록만 돌려줌)
