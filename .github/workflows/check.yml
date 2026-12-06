@@ -57,8 +57,10 @@ jobs:
         run: |
           # 타이틀 → 주문 목록 → 미션 안내 → 전투 → 결과 → 타이틀 → 종료
           # (h: 주문 목록, Enter: 돌아가기, Enter: 시작, Enter: 출동 / 전투 입력 / 결과에서 Enter, 타이틀에서 q)
-          { printf 'h\n\n\n\n'; cat .github/ci-input.txt; printf '\nq\n'; } | python main.py > play.log
+          # 첫 턴에 전투 중 메뉴를 열어 주문 목록을 보고 돌아온다 (menu, h, Enter, Enter)
+          { printf 'h\n\n\n\nmenu\nh\n\n\n'; cat .github/ci-input.txt; printf '\nq\n'; } | python main.py > play.log
           grep -qE "도달 스테이지 +4/4" play.log
+          grep -q "일시정지" play.log
 
       - name: 게임 전체 실행 (시연 모드 --demo)
         env:
@@ -71,10 +73,19 @@ jobs:
 
       - name: 도감 실행 (--gallery)
         run: |
-          # 주문 하나, 몬스터 이름 하나, 없는 이름, 전부 자동 재생(A) 뒤 Enter로 끝나야 한다
-          printf 'meteor\n\nzombie\n\nxyz\na\n\n' | python main.py --gallery > gallery.log
+          # 주문 하나, 없는 이름, 전부 자동 재생(A), 몬스터 이름 하나 뒤 T로 시작 화면에 가서 q로 끝나야 한다
+          printf 'meteor\n\nxyz\na\nzombie\nt\nq\n' | python main.py --gallery > gallery.log
           grep -q "도감: 좀비 프로세스" gallery.log
           grep -q "도감: DRAIN" gallery.log
+          grep -q "도감 (주문 연출과 몬스터 보기)" gallery.log  # 시작 화면
+
+      - name: 전투 중 메뉴 (일시정지)
+        env:
+          INPUT_MODE: keyboard
+        run: |
+          # 전투 중 menu → T로 시작 화면 → 다시 시작 → menu → Q로 게임 종료
+          printf '\n\nmenu\nt\n\n\nmenu\nq\n' | python main.py > pause.log
+          test "$(grep -c "일시정지" pause.log)" -ge 2
 
       - name: 게임 전체 실행 (자동 시연 --auto)
         run: |

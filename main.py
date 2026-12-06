@@ -45,7 +45,11 @@ from battle.engine import (STAGES, advance_stage, apply_upgrade, get_reward_card
 from battle.spells import SPELLS
 from ui import effects, menu, screen, sound
 from voice.autopilot import AutoPilot
-from voice.recognizer import KeyboardListener, VoiceListener
+from voice.recognizer import MENU, KeyboardListener, VoiceListener
+
+
+class QuitGame(Exception):
+    """전투 중 메뉴에서 Q(게임 종료)를 골랐을 때. main()이 받아 조용히 끝낸다."""
 
 
 def show_listening(heard, remaining, level=0.0):
@@ -311,12 +315,20 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0, intro
         # 1. 영창
         # 배운 주문만 안내한다 (나머지는 상점에서 배운다)
         prompt = f"STAGE {state.stage}/{len(STAGES)} | 주문을 {action}: " + " / ".join(state.known_spells)
-        if input_mode == "voice" and not isinstance(listener, KeyboardListener):
-            prompt += "\n(안 되면 키보드로 치고 Enter)"
-        elif input_mode == "auto":
+        if input_mode == "auto":
             prompt += "\n[AUTO] 자동 시연 (Ctrl+C 종료)"
+        elif input_mode == "voice" and not isinstance(listener, KeyboardListener):
+            prompt += "\n(안 되면 키보드로 치고 Enter | Esc: 메뉴)"
+        else:
+            prompt += "\n(menu 입력: 메뉴)"
         draw(logs=logs, prompt=prompt)
         spell_key = listener.listen()
+        if spell_key == MENU:
+            # 전투 중 메뉴: 턴은 그대로 두고 멈춘다. 시작 화면으로 가면 이번 판은 결과 없이 끝난다
+            sound.play("select")
+            if pause_menu(state, arts) == "t":
+                return None, stats
+            continue
 
         # 2. 주문 발동과 피격 연출 (못 알아들으면 None → player_turn이 턴을 넘긴다)
         if spell_key and getattr(listener, "last_source", None) == "keyboard":
@@ -389,6 +401,23 @@ def run_battle(listener, arts, input_mode, test_mode, monster_hp_rate=1.0, intro
     stats["rank"] = rank(winner(state) == "player", stats["recognized"], stats["missed"],
                          state.player_hp, state.player_max_hp)
     return winner(state) == "player", stats
+
+
+def pause_menu(state, arts):
+    """전투 중 메뉴. Enter면 None(전투 계속), T면 "t"(시작 화면으로)를 돌려주고, Q면 QuitGame을 낸다."""
+    while True:
+        key = show_page(menu.pause_screen(state, len(STAGES)))
+        if key == "":
+            return None
+        if key == "h":
+            show_page(menu.spell_list_screen(SPELLS))
+        elif key == "g":
+            if gallery_mode(arts, back="전투로 돌아가기") == "t":
+                return "t"
+        elif key == "t":
+            return "t"
+        elif key == "q":
+            raise QuitGame
 
 
 def show_page(renderable, pilot=None, answer="", hold=2):
@@ -488,12 +517,12 @@ class Gallery:
             self.draw()
 
     def finish(self):
-        """장면 끝: 자동 재생이면 잠깐 보여 주고, 아니면 Enter를 기다린다."""
+        """장면 끝: 자동 재생이면 잠깐 보여 주고, 아니면 입력을 기다린다. 시작 화면으로 가려면 "t"를 돌려준다."""
         if self.auto:
             self.pause("도감 | 자동 재생 중 (Ctrl+C 종료)", hold=1.5)
-            return
-        self.draw(prompt="도감 | [Enter] 도감 목록으로")
-        input("> ")
+            return ""
+        self.draw(prompt="도감 | [Enter] 도감 목록으로 | [T] 시작 화면으로")
+        return input("> ").strip().lower()
 
 
 def gallery_spell(key, arts, auto=False):
@@ -507,7 +536,7 @@ def gallery_spell(key, arts, auto=False):
     scene.logs.append(f"[ OK ] 도감: {spell.display} | MP {spell.mana_cost} | {spell.desc}")
     scene.pause(f"도감 | {spell.display} 시전 준비...")
     scene.cast(key)
-    scene.finish()
+    return scene.finish()
 
 
 def gallery_monster(stage, arts, intro_arts, auto=False):
@@ -534,40 +563,44 @@ def gallery_monster(stage, arts, intro_arts, auto=False):
         state.monster_hp = state.monster_max_hp // 4  # 체력 30% 아래: 폭주 (늘 강화 공격, 그림이 깨진다)
         scene.pause("도감 | 체력이 낮아진 드래곤의 폭주 공격")
         scene.enemy()
-    scene.finish()
+    return scene.finish()
 
 
-def gallery_mode(arts):
-    """도감 목록: 번호나 이름으로 하나를 골라 보거나, A로 전부 차례로 자동 재생한다. Enter나 Q로 돌아간다."""
+def gallery_mode(arts, back="시작 화면으로"):
+    """도감 목록: 번호나 이름으로 하나를 골라 보거나, A로 전부 차례로 자동 재생한다. Enter나 Q로 돌아간다.
+    하나를 본 뒤 T를 고르면 "t"를 돌려준다 (부른 쪽이 시작 화면으로 간다). back: 목록의 Enter 안내"""
     intro_arts = load_monster_arts(intro_art_lines(), screen.console.width - 8)
 
     def show(item, auto):
         kind, value = item
         if kind == "spell":
-            gallery_spell(value, arts, auto)
-        else:
-            gallery_monster(value, arts, intro_arts, auto)
+            return gallery_spell(value, arts, auto)
+        return gallery_monster(value, arts, intro_arts, auto)
 
     while True:
-        answer = show_page(menu.gallery_screen(SPELLS, gallery_words())).strip().lower()
+        answer = show_page(menu.gallery_screen(SPELLS, gallery_words(), back)).strip().lower()
         if answer in ("", "q"):
-            return
+            return None
         sound.play("select")
         if answer == "a":
             for item in gallery_items():
                 show(item, auto=True)
             continue
         item = gallery_pick(answer)
-        if item:
-            show(item, auto=False)
+        if item and show(item, auto=False) == "t":
+            return "t"
 
 
-def play_mode(listener, arts, input_mode, monster_hp_rate):
-    """시연용 흐름: 오프닝 → 타이틀 → 미션 안내 → (스테이지 소개 → 전투) x4 → 결과 → 타이틀. 자동 시연은 한 판 뒤 끝난다."""
+def play_mode(listener, arts, input_mode, monster_hp_rate, gallery_first=False):
+    """시연용 흐름: 오프닝 → 타이틀 → 미션 안내 → (스테이지 소개 → 전투) x4 → 결과 → 타이틀. 자동 시연은 한 판 뒤 끝난다.
+    listener가 None이면 전투를 시작할 때 만든다. gallery_first면 오프닝 대신 도감부터 보여 주고 타이틀로 간다 (--gallery)"""
     pilot = listener if isinstance(listener, AutoPilot) else None
     intro_arts = load_monster_arts(intro_art_lines(), screen.console.width - 8)
-    play_intro()
-    show_title_reveal()
+    if gallery_first:
+        gallery_mode(arts)
+    else:
+        play_intro()
+        show_title_reveal()
     while True:
         key = show_page(menu.title_screen(demo=monster_hp_rate != 1.0, auto=pilot is not None), pilot, "")
         if key == "q":
@@ -581,8 +614,11 @@ def play_mode(listener, arts, input_mode, monster_hp_rate):
             sound.play("select")
             if show_page(menu.mission_screen(auto=pilot is not None), pilot, "", hold=3) == "q":
                 continue
+            listener = listener or make_listener(input_mode)
             won, stats = run_battle(listener, arts, input_mode, test_mode=False,
                                     monster_hp_rate=monster_hp_rate, intro_arts=intro_arts)
+            if won is None:
+                continue  # 전투 중 메뉴에서 시작 화면으로 (결과 없이 타이틀)
             sound.play("victory" if won else "defeat")
             play_intro(ending_lines(won))
             show_page(menu.result_screen(won, stats), pilot, "q")
@@ -612,17 +648,19 @@ def main():
 
     try:
         if args.gallery:
-            gallery_mode(arts)  # 도감은 키보드로만 고르므로 마이크를 열지 않는다
+            # 도감은 키보드로만 고르므로 마이크는 전투를 시작할 때 연다. 도감을 나가면 시작 화면으로 간다
+            play_mode(None, arts, input_mode, monster_hp_rate, gallery_first=True)
             return
         listener = make_listener(input_mode)  # 마이크 안내에서 Ctrl+C를 눌러도 오류 없이 끝나게 try 안에서 만든다
         if args.test:
             won, _ = run_battle(listener, arts, input_mode, test_mode=True,
                                 monster_hp_rate=monster_hp_rate)
-            screen.console.print(spell_banner("VICTORY" if won else "GAME OVER"))
+            if won is not None:  # None: 전투 중 메뉴에서 그만둠
+                screen.console.print(spell_banner("VICTORY" if won else "GAME OVER"))
         else:
             play_mode(listener, arts, input_mode, monster_hp_rate)
-    except KeyboardInterrupt:
-        pass  # Ctrl+C로 끄면 오류 메시지 없이 끝낸다
+    except (KeyboardInterrupt, QuitGame):
+        pass  # Ctrl+C나 전투 중 메뉴의 Q로 끄면 오류 메시지 없이 끝낸다
 
 
 if __name__ == "__main__":

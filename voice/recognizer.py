@@ -4,6 +4,11 @@ import json
 import queue
 import time
 
+# 전투 중 메뉴(일시정지)를 열라는 신호. 주문 key 대신 listen()이 돌려준다.
+# 음성 단어로는 받지 않는다 (인식 단어를 늘리면 정확도 실험을 다시 해야 함): Esc 키, 또는 menu / m 입력 후 Enter
+MENU = "menu"
+MENU_WORDS = ("menu", "m", "메뉴")
+
 
 def _phrase_table(spells):
     """{"fire ball": "fireball", ...} 처럼 인식할 말 → 주문 key 표를 만든다."""
@@ -110,8 +115,13 @@ class VoiceListener:
             return None
         while msvcrt.kbhit():
             ch = msvcrt.getwch()
+            if ch == "\x1b" and not self._choices_mode:  # Esc: 전투 중 메뉴
+                self._typed = ""
+                return MENU
             if ch in ("\r", "\n"):
                 text, self._typed = self._typed.strip().lower(), ""
+                if text in MENU_WORDS and not self._choices_mode:
+                    return MENU
                 if text in self._active:
                     return self._active[text]
             elif ch == "\b":
@@ -152,6 +162,8 @@ class KeyboardListener:
 
     def listen(self, choices=None):
         text = input("선택 입력> " if choices else "주문 입력> ").strip().lower()
+        if not choices and text in MENU_WORDS:
+            return MENU  # 전투 중 메뉴
         return (choices or self.phrases).get(text)
 
 

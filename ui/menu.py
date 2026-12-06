@@ -180,6 +180,33 @@ def spell_list_screen(spells):
     ), "[bold bright_green] 주문 목록 | SPELL INDEX [/]")
 
 
+def pause_screen(state, total_stages):
+    """전투 중 메뉴(일시정지): 지금 상황 한 줄과 메뉴. 키는 main.py의 pause_menu가 받는다."""
+    status = Text(justify="center")
+    status.append(f" STAGE {state.stage}/{total_stages} ", style="black on bright_green")
+    status.append(f"  {state.monster_name}  ", style="bold white")
+    status.append(f"HP {state.monster_hp}/{state.monster_max_hp}", style="bright_red")
+    me = Text(justify="center")
+    me.append(f"마법사 {privilege_name(state.stage)}  ", style="bold bright_green")
+    me.append(f"HP {state.player_hp}/{state.player_max_hp}  ", style="bright_green")
+    me.append(f"MP {state.player_mp}/{state.player_max_mp}", style="bright_blue")
+
+    keys = Table.grid(padding=(0, 2))
+    for key, label in (("[Enter]", "계속하기"), ("[H]", "주문 목록"), ("[G]", "도감 (주문 연출과 몬스터 보기)"),
+                       ("[T]", "시작 화면으로 (이번 판은 끝남)"), ("[Q]", "게임 종료")):
+        keys.add_row(Text(key, style="black on bright_green"), Text(label, style="white"))
+    return _frame(Group(
+        Align.center(Text(spell_banner("PAUSE"), style=f"bold {GREEN}")),
+        Text(""),
+        status,
+        me,
+        Text(""),
+        Align.center(keys),
+        Text(""),
+        Align.center(Text("전투 중 메뉴: 마이크 모드는 Esc, 키보드 모드는 menu 입력", style="dim green")),
+    ), "[bold bright_green] MENU | 일시정지 [/]")
+
+
 # 도감에서 몬스터를 고르면 보여 주는 특징 행동 (main.py의 gallery_monster가 이 순서대로 재현한다)
 GALLERY_MONSTER_SHOWS = {
     1: "공격 + 메모리 누수로 체력 회복",
@@ -189,9 +216,9 @@ GALLERY_MONSTER_SHOWS = {
 }
 
 
-def gallery_screen(spells, monster_words):
+def gallery_screen(spells, monster_words, back="시작 화면으로"):
     """도감: 주문(1~8)과 오류 생물(9~12) 목록. 번호나 이름을 입력하면 main.py가 전투 화면에서 연출을 보여 준다.
-    monster_words: {스테이지: 입력할 영어 이름} (예: {1: "slime"})"""
+    monster_words: {스테이지: 입력할 영어 이름} (예: {1: "slime"}), back: Enter를 누르면 돌아갈 곳 안내"""
     spell_table = Table(box=box.ASCII, border_style="bright_cyan", header_style="bold bright_green",
                         expand=True, padding=(0, 1))
     spell_table.add_column("번호", justify="right", style="bold bright_white", no_wrap=True)
@@ -217,7 +244,7 @@ def gallery_screen(spells, monster_words):
     keys = Table.grid(padding=(0, 2))
     keys.add_row(Text("[번호/이름]", style="black on bright_green"), Text("하나 골라 보기 (예: 3, meteor, dragon)", style="white"))
     keys.add_row(Text("[A]", style="black on bright_green"), Text("전부 차례로 자동 재생 (발표용)", style="white"))
-    keys.add_row(Text("[Enter]", style="black on bright_green"), Text("돌아가기", style="white"))
+    keys.add_row(Text("[Enter]", style="black on bright_green"), Text(back, style="white"))
     return _frame(Group(
         Text(" 주문 SPELLS ", style="black on bright_cyan"),
         spell_table,
@@ -396,5 +423,8 @@ if __name__ == "__main__":
          ("3", "마력 강화", "힐 +15, 크리티컬 +15%, 최대 마나 +10")],
         4, "/tmp | 버그 고블린 (STAGE 2/4)",
     ))
+    previews.append(pause_screen(
+        SimpleNamespace(stage=2, monster_name="버그 고블린", monster_hp=40, monster_max_hp=70,
+                        player_hp=80, player_max_hp=110, player_mp=30, player_max_mp=60), 4))
     for preview in previews:
         show_test_screen(preview)
