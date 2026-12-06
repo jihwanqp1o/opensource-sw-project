@@ -316,10 +316,12 @@ python packaging/build.py
 ### 이미지·리소스 출처
 | 파일 | 출처 | 라이선스 |
 |---|---|---|
-| `assets/monsters/slime.png` | 팀 자체 제작 (Pillow로 그린 메모리 누수 슬라임) | MIT (이 프로젝트) |
-| `assets/monsters/goblin.png` | 팀 자체 제작 (Pillow) | MIT (이 프로젝트) |
-| `assets/monsters/zombie.png` | 팀 자체 제작 (Pillow) | MIT (이 프로젝트) |
-| `assets/monsters/dragon.png` | 팀 자체 제작 (Pillow) | MIT (이 프로젝트) |
+| `assets/monsters/slime.png` | Dungeon Crawl Stone Soup 타일 [`azure_jelly.png`](https://github.com/crawl/tiles/blob/master/releases/Nov-2015/mon/amorphous/azure_jelly.png) ([crawl/tiles](https://github.com/crawl/tiles)) | CC0 |
+| `assets/monsters/goblin.png` | Dungeon Crawl Stone Soup 타일 [`goblin.png`](https://github.com/crawl/tiles/blob/master/releases/Nov-2015/mon/goblin.png) | CC0 |
+| `assets/monsters/zombie.png` | Dungeon Crawl Stone Soup 타일 [`zombie_ogre.png`](https://github.com/crawl/tiles/blob/master/releases/Nov-2015/mon/undead/zombies/zombie_ogre.png) | CC0 |
+| `assets/monsters/dragon.png` | Dungeon Crawl Stone Soup 타일 [`golden_dragon.png`](https://github.com/crawl/tiles/blob/master/releases/Nov-2015/mon/dragons/golden_dragon.png) | CC0 |
+
+몬스터 그림 4장은 crawl/tiles 저장소가 CC0으로 다시 묶어 배포한 32x32 타일입니다 (그 저장소의 `TILES_UNDER_UNKNOWN_LICENSE.md` 목록에 없는 것만 골랐습니다). 원래 크기 그대로 넣고, 게임이 실행될 때 글자로 바꿉니다.
 
 새 이미지나 리소스를 추가할 때는 직접 만들었거나 사용이 허용된 라이선스(CC0 등)인지 확인하고, 이 표에 출처를 함께 적습니다.
 

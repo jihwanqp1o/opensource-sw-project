@@ -26,7 +26,7 @@
    - 게임 규칙(데미지, 체력, 마나 등)은 바꾸지 않고 숫자 배율과 화면만 다듬는다 (2026-12-06)
    - 효과음: winsound로 코드에서 합성 (`ui/sound.py`). 소리 파일은 저장소에 넣지 않는다
    - 자동 시연(`--auto`) 길이: 2~3분 (`AUTO_HP_RATE`로 맞춤)
-   - 몬스터 그림: CC0 픽셀 그림을 Pillow로 변환해 쓴다. 그림 파일은 jihwanqp1o가 직접 받아 오고, README의 출처 표에 적는다. 아스키 아트를 직접 그리거나 색 배경을 칠하는 방식은 쓰지 않는다
+   - 몬스터 그림: CC0 픽셀 그림을 Pillow로 변환해 쓴다. 그림 파일은 jihwanqp1o가 받아 오거나 요청해서 받고(지금은 Dungeon Crawl Stone Soup CC0 타일, 2026-12-06), README의 출처 표에 적는다. 픽셀 하나를 # 하나로, 색은 그림 원래 색으로 칠한다. 아스키 아트를 직접 그리거나 색 배경을 칠하는 방식은 쓰지 않는다
 7. **연결 규칙을 지킨다.** 모듈 간 함수 이름·인자·반환값은 [docs/INTERFACES.md](docs/INTERFACES.md)를 따른다. 바꿀 때는 이 문서와 [.github/copilot-instructions.md](.github/copilot-instructions.md)의 요약을 함께 고친다. 팀원은 VS Code Copilot을 쓰므로 팀원용 규칙은 copilot-instructions.md에 있다.
 8. **커밋 메시지는 접두사 규칙을 따른다.**
    - `feat`: 새 기능 / `fix`: 버그 수정 / `docs`: 문서 / `refactor`: 구조 변경
