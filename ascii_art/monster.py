@@ -1,9 +1,12 @@
 """몬스터 이미지를 아스키 문자로 바꾼다. 글자마다 그림의 원래 색도 함께 담는다."""
 from PIL import Image
 
-# 어두운 픽셀부터 밝은 픽셀 순서. 공백이 없어서 검은 테두리도 (흐린 색 글자로) 형체가 남는다
-CHARS = ".:-=+*#%@"
+# 픽셀 하나 = 글자 하나. 명암은 글자 색이 보여 주므로 기호는 촘촘한 # 하나로 통일한다
+# (밝기마다 . : = 처럼 다른 기호를 쓰면 작은 그림에서 점이 흩뿌려진 것처럼 지저분해진다).
+# 여러 기호를 쓰고 싶으면 어두운 것부터 밝은 것 순서로 적는다. 예: ".:-=+*#%@"
+CHARS = "#"
 MIN_BRIGHT = 90  # 검은 바탕에서도 보이도록, 이보다 어두운 색은 이 밝기까지 끌어올린다
+BLACK = 24  # 이보다 어두운 픽셀(픽셀 그림의 검은 테두리, 바닥 그림자)은 빈칸. 검은 화면에서는 빈칸이 곧 테두리다
 
 
 class MonsterArt(str):
@@ -29,19 +32,23 @@ def _visible(r, g, b):
 
 def image_to_ascii(path, width=40) -> str:
     img = Image.open(path).convert("RGBA")
-    box = img.getbbox()  # 투명한 여백은 잘라 내서 그림이 칸을 꽉 채우게 한다
+    # 투명하거나 검은 여백은 잘라 내서 그림이 칸을 꽉 채우게 한다
+    shown = Image.new("L", img.size)
+    shown.putdata([255 if a >= 128 and max(r, g, b) >= BLACK else 0 for r, g, b, a in img.getdata()])
+    box = shown.getbbox()
     if box:
         img = img.crop(box)
     # 터미널 글자는 세로로 길어서 높이를 절반 정도로 줄여야 비율이 맞는다
     height = max(1, int(img.height / img.width * width * 0.5))
-    img = img.resize((width, height))
+    # 작은 픽셀 그림을 키울 때는 픽셀 경계가 번지지 않게 가장 가까운 픽셀을 쓴다
+    img = img.resize((width, height), Image.NEAREST if img.width < width else Image.BOX)
 
     lines, colors = [], []
     for y in range(height):
         row, row_colors = "", []
         for x in range(width):
             r, g, b, a = img.getpixel((x, y))
-            if a < 128:  # 투명한 부분은 공백
+            if a < 128 or max(r, g, b) < BLACK:  # 투명한 부분과 검은 테두리는 공백
                 row += " "
                 row_colors.append(None)
                 continue

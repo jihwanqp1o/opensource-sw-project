@@ -79,7 +79,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 
 | 함수 | 인자 → 반환 | 설명 |
 |---|---|---|
-| `monster.image_to_ascii(path, width=40)` | → `MonsterArt` (`str`처럼 쓰는 여러 줄 문자열) | 이미지 → 아스키 아트. 투명 여백을 잘라 내고 줄 길이를 맞춘다. `.colors`에 줄마다 글자별 원래 색(`"#rrggbb"`, 빈칸은 None)이 있어 화면이 그림 색으로 칠한다 |
+| `monster.image_to_ascii(path, width=40)` | → `MonsterArt` (`str`처럼 쓰는 여러 줄 문자열) | 이미지 → 아스키 아트 (픽셀 하나 = `#` 하나, 투명·검은 픽셀은 빈칸). 여백을 잘라 내고 줄 길이를 맞춘다. `.colors`에 줄마다 글자별 원래 색(`"#rrggbb"`, 빈칸은 None)이 있어 화면이 그림 색으로 칠한다 |
 | `spell_text.spell_banner(text)` | → `str` (여러 줄) | 영어 글자 → 큰 아스키 글씨 (한글 불가) |
 | `intro.boot_lines()` | → `list[(str, float)]` | 부팅 오프닝 (한 줄, 그 줄 뒤에 기다릴 초). 글자에 rich 색 표시 가능. 화면에 찍는 건 main.py |
 | `intro.ending_lines(won)` | → `list[(str, float)]` | 엔딩 로그. 이기면 몬스터 제거와 "키보드 응답 확인", 지면 커널 패닉. 결과 화면 앞에 나옴 |
