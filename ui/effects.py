@@ -9,6 +9,7 @@ import random
 import re
 from typing import Optional
 
+from ascii_art.monster import MonsterArt
 from ascii_art.spell_text import spell_banner
 
 HEIGHT = 6  # SPELL 칸 줄 수 (ui.screen.SPELL_LINES와 같다)
@@ -69,25 +70,62 @@ class _Canvas:
         return "\n".join("".join(row) for row in self.rows)
 
 
+def _keep_colors(art, text, colors=None):
+    """바꾼 그림 text에 원래 그림의 글자별 색(MonsterArt.colors)을 붙인다. 글자 자리가 그대로면 colors 생략."""
+    original = getattr(art, "colors", None)
+    if original is None:
+        return text
+    return MonsterArt(text, original if colors is None else colors)
+
+
 def _scatter(art, rng, ratio, chars):
     """그림의 글자 일부(ratio)를 chars 중 하나로 바꾼다 (불꽃, 서리, 잡음 등)."""
-    return "".join(rng.choice(chars) if ch not in " \n" and rng.random() < ratio else ch for ch in art)
+    return _keep_colors(art, "".join(rng.choice(chars) if ch not in " \n" and rng.random() < ratio else ch
+                                     for ch in art))
+
+
+def _shift_line(line, colors, dx):
+    """한 줄을 dx칸 옆으로 민다. 빈 줄은 그대로 둔다 (공백 줄이 되면 화면 정리에서 지워지지 않아 높이가 바뀐다)."""
+    if dx >= 0:
+        return (" " * dx + line if line else line), ([None] * dx + colors if line else colors)
+    return line[-dx:], colors[-dx:]
 
 
 def _shift(art, dx):
     """그림을 dx칸 옆으로 민다 (흔들림, 돌진)."""
-    lines = art.split("\n")
-    # 빈 줄은 그대로 둔다 (공백 줄이 되면 화면 정리에서 지워지지 않아 높이가 바뀐다)
-    if dx >= 0:
-        return "\n".join(" " * dx + line if line else line for line in lines)
-    return "\n".join(line[-dx:] for line in lines)
+    original = getattr(art, "colors", None) or []
+    lines, colors = [], []
+    for i, line in enumerate(art.split("\n")):
+        line, row = _shift_line(line, original[i] if i < len(original) else [], dx)
+        lines.append(line)
+        colors.append(row)
+    return _keep_colors(art, "\n".join(lines), colors)
 
 
 def _fade_rows(art, visible):
     """아래에서부터 visible 비율만큼만 그림을 보여 준다 (되살아남)."""
     lines = art.split("\n")
     keep = round(len(lines) * visible)
-    return "\n".join(line if i >= len(lines) - keep else " " * len(line) for i, line in enumerate(lines))
+    return _keep_colors(art, "\n".join(line if i >= len(lines) - keep else " " * len(line)
+                                       for i, line in enumerate(lines)))
+
+
+GLITCH_CHARS = "0123456789ABCDEF$!?<>/"
+
+
+def glitch(art, rng, amount=0.3):
+    """오류 생물이 깨지는 모양: 줄 일부가 옆으로 어긋나고(amount 비율), 글자 일부가 16진수 쓰레기로 바뀐다.
+    맞았을 때와 드래곤이 폭주할 때 잠깐 보여 준다."""
+    original = getattr(art, "colors", None) or []
+    lines, colors = [], []
+    for i, line in enumerate(art.split("\n")):
+        row = original[i] if i < len(original) else []
+        if line.strip() and rng.random() < amount:
+            line, row = _shift_line(line, row, rng.choice((-3, -2, 2, 3, 4)))
+        line = "".join(rng.choice(GLITCH_CHARS) if ch != " " and rng.random() < amount / 3 else ch for ch in line)
+        lines.append(line)
+        colors.append(row)
+    return _keep_colors(art, "\n".join(lines), colors)
 
 
 def _title(key, color, hold=5.0, art_style=None, hit=False):
@@ -326,6 +364,9 @@ def spell_frames(spell_key, log, art, width, seed=None):
         frames = _lightning(art, width, rng, critical="크리티컬" in log)
     else:
         frames = _SPELL_EFFECTS[spell_key](art, width, rng)
+    for f in frames:
+        if f.hit and f.art is None:  # 맞는 순간에는 몬스터 그림이 깨진다 (오류 생물)
+            f.art = glitch(art, rng)
     if "되살아났다" in log:
         frames += _revive(art, width)
     return frames
@@ -368,7 +409,8 @@ def monster_frames(log, art, width, seed=None):
             if step >= 2:
                 for _ in range(4):
                     canvas.put(stop - rng.randint(1, 4), rng.randrange(HEIGHT), "*")
-        frames.append(Frame(str(canvas), "bold bright_red", art=_shift(art, step % 2 * 2),
+        moved = _shift(art, step % 2 * 2)
+        frames.append(Frame(str(canvas), "bold bright_red", art=glitch(moved, rng, 0.5) if raging else moved,
                             art_style="bold bright_red" if raging else None, hold=0.45))
 
     if blocked:

@@ -10,7 +10,7 @@ from rich.text import Text
 from ascii_art.spell_text import spell_banner
 from ui.effects import SPELL_COLORS
 from battle.engine import STAGES
-from ui.screen import STAGE_PATHS, TRAIT_HINTS, console, privilege_name, route_line
+from ui.screen import STAGE_PATHS, TRAIT_HINTS, colored_art, console, privilege_name, route_line
 
 TITLE = "VOICE SHELL"
 SUBTITLE = "터미널 속 마법사"
@@ -144,7 +144,7 @@ def stage_intro_screen(stage, art=""):
         head,
         appear,
         line,
-        Align.center(Text(art.strip("\n"), style="bright_green", no_wrap=True)) if art else Text(""),
+        Align.center(colored_art(art)) if art else Text(""),
         trait,
     ), f"[bold {color}] STAGE {stage}/{len(STAGES)} | {STAGE_PATHS.get(stage, '')} [/]", border_style=color)
 

@@ -155,14 +155,41 @@ def _ascii_banner(message):
     return f"{border}\n| {message} |\n{border}"
 
 
-def _compact_monster_art(monster_art, max_lines):
-    """아트의 바깥 공백을 정리하고 표시 줄 수를 제한한다."""
-    lines = monster_art.strip("\n").splitlines()
-    if len(lines) <= max_lines:
-        return "\n".join(lines)
-    if max_lines == 1:
-        return lines[0]
-    return "\n".join((*lines[:max_lines - 1], "..."))
+def _art_rows(monster_art, max_lines=None):
+    """몬스터 그림 → (줄, 그 줄의 글자별 색 목록 또는 None) 목록. 위아래 빈 줄을 빼고 표시 줄 수를 제한한다.
+    줄 길이를 모두 맞춰서, 가운데 정렬을 해도 줄끼리 어긋나지 않고 그림 모양이 그대로 남게 한다."""
+    colors = getattr(monster_art, "colors", None) or []
+    lead = len(monster_art) - len(monster_art.lstrip("\n"))  # 앞에서 지운 빈 줄 수 (색 줄 번호를 맞춘다)
+    body = monster_art.strip("\n")
+    lines = body.split("\n") if body else []
+    rows = [(line, colors[lead + i] if lead + i < len(colors) else None) for i, line in enumerate(lines)]
+    if max_lines is not None and len(rows) > max_lines:
+        rows = rows[:1] if max_lines == 1 else rows[:max_lines - 1] + [("...", None)]
+    width = max((len(line) for line, _ in rows), default=0)
+    return [(line.ljust(width), row) for line, row in rows]
+
+
+def _append_art_line(text, line, colors, style=None):
+    """그림 한 줄을 text에 붙인다. style을 주면(연출) 그 색 하나로, 아니면 그림의 원래 색으로 글자마다 칠한다."""
+    if style or not colors:
+        text.append(line, style=style or "bright_green")
+        return
+    start = 0
+    for end in range(1, len(line) + 1):  # 같은 색이 이어지는 글자는 한 번에 붙인다
+        color = colors[start] if start < len(colors) else None
+        if end == len(line) or (colors[end] if end < len(colors) else None) != color:
+            text.append(line[start:end], style=color or "bright_green")
+            start = end
+
+
+def colored_art(monster_art, style=None):
+    """몬스터 그림을 색칠한 Text로 (스테이지 소개 카드 등에서 씀). style을 주면 그 색 하나로 칠한다."""
+    text = Text(no_wrap=True, overflow="crop")
+    for index, (line, colors) in enumerate(_art_rows(monster_art)):
+        if index:
+            text.append("\n")
+        _append_art_line(text, line, colors, style)
+    return text
 
 
 def _log_style(log_line):
@@ -352,22 +379,23 @@ def render(state, monster_art, banner=None, logs=(), hit=False, prompt="",
     # -1: 화면 맨 아래 마이크 상태 줄("듣는 중...") 자리. 없으면 창이 한 줄 밀려 맨 윗줄이 잘린다
     enemy_height = max(7, console.height - message_height - bottom_height - 1)
     art_lines = max(1, enemy_height - 2 - 4)  # 테두리 2, 진행도 1, 빈 줄 + HP + 배지 3
-    art = _compact_monster_art(monster_art, art_lines).splitlines()
+    art = _art_rows(monster_art, art_lines)
     # 그림을 칸 가운데에 두고, HP와 배지는 늘 칸 맨 아래에 둔다 (위아래를 빈 줄로 채워 높이를 고정)
     pad = art_lines - len(art)
-    art = [""] * (pad // 2) + art + [""] * (pad - pad // 2)
-    art_style = art_style or ("bold bright_red" if hit else "bright_green")
+    art = [("", None)] * (pad // 2) + art + [("", None)] * (pad - pad // 2)
+    # 연출 색이 없으면 그림의 원래 색 그대로. 맞은 순간만 빨갛게
+    art_style = art_style or ("bold bright_red" if hit else None)
     # 데미지 숫자는 그림 가운데 줄들을 덮어써서 몬스터 위에 뜬 것처럼 보이게 한다
     popup_lines = spell_banner(popup).splitlines()[:art_lines] if popup else []
     top = (art_lines - len(popup_lines)) // 2
     art_text = Text(justify="center", no_wrap=True, overflow="crop")
-    for index, line in enumerate(art):
+    for index, (line, colors) in enumerate(art):
         if index:
             art_text.append("\n")
         if top <= index < top + len(popup_lines):
             art_text.append(popup_lines[index - top], style=popup_style or "bold bright_yellow")
         else:
-            art_text.append(line, style=art_style)
+            _append_art_line(art_text, line, colors, art_style)
     hp_line = _gauge("HP", state.monster_hp, state.monster_max_hp, max(10, min(40, console.width // 3)))
     hp_line.justify = "center"
     enemy = Panel(
