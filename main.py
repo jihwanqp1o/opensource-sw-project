@@ -161,16 +161,18 @@ def play_intro(lines=None):
             time.sleep(0.05)
 
 
-def fit_monster_art(path, budget=None):
-    """몬스터 그림을 적 칸 높이(budget 줄)에 꽉 차게 만든다. 창이 크면 크게, 작으면 작게 (MONSTER_ART_WIDTH 폭이 기준)."""
+def fit_monster_art(path, budget=None, max_width=None):
+    """몬스터 그림을 적 칸 높이(budget 줄)에 꽉 차게 만든다. 창이 크면 크게, 작으면 작게 (MONSTER_ART_WIDTH 폭이 기준).
+    max_width를 주지 않으면 전투 화면에서 TARGET 칸을 뺀 폭까지만 쓴다."""
     base = config.MONSTER_ART_WIDTH
     budget = budget or screen.monster_art_lines()
+    max_width = max_width or screen.monster_art_cols()
 
     def height(art):
         return len(art.strip("\n").splitlines()) or 1
 
     width = int(base * budget / height(image_to_ascii(path, base)))
-    width = max(20, min(width, screen.console.width - 8, 110))
+    width = max(20, min(width, max_width, 110))
     art = image_to_ascii(path, width)
     while width > 20 and height(art) > budget:  # 반올림으로 한 줄 넘치면 조금씩 줄인다
         width -= 2
@@ -178,13 +180,13 @@ def fit_monster_art(path, budget=None):
     return art
 
 
-def load_monster_arts(budget=None):
+def load_monster_arts(budget=None, max_width=None):
     """스테이지별 몬스터 아스키 그림을 미리 만들어 둔다. 그림 파일이 없는 스테이지는 기본 그림을 쓴다."""
-    default = fit_monster_art(config.MONSTER_IMAGE, budget)
+    default = fit_monster_art(config.MONSTER_IMAGE, budget, max_width)
     arts = {}
     for stage in STAGES:
         path = config.MONSTER_IMAGE_DIR / config.STAGE_MONSTER_IMAGES.get(stage, "")
-        arts[stage] = fit_monster_art(str(path), budget) if path.is_file() else default
+        arts[stage] = fit_monster_art(str(path), budget, max_width) if path.is_file() else default
     return arts
 
 
@@ -392,7 +394,7 @@ def show_page(renderable, pilot=None, answer="", hold=2):
 def play_mode(listener, arts, input_mode, monster_hp_rate):
     """시연용 흐름: 오프닝 → 타이틀 → 미션 안내 → (스테이지 소개 → 전투) x4 → 결과 → 타이틀. 자동 시연은 한 판 뒤 끝난다."""
     pilot = listener if isinstance(listener, AutoPilot) else None
-    intro_arts = load_monster_arts(intro_art_lines())
+    intro_arts = load_monster_arts(intro_art_lines(), screen.console.width - 8)
     play_intro()
     show_title_reveal()
     while True:
