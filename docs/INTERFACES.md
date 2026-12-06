@@ -12,6 +12,8 @@
 menu.stage_intro_screen(stage, 그림)  스테이지 시작 카드 (스테이지마다, LEVEL UP 뒤에도). 끝나면 엔딩 로그(intro.ending_lines) → 결과 화면
    ↓
 listener.listen()            → 주문 key (예: "fireball") 또는 None  (--auto면 AutoPilot이 골라 줌)
+                             → "menu"(recognizer.MENU)면 전투 중 메뉴 menu.pause_screen(...) (main.pause_menu)
+                               Enter 계속 / H 주문 목록 / G 도감 / T 시작 화면으로 (이번 판은 결과 없이 끝) / Q 게임 종료
    ↓
 player_turn(state, key)      → 전투 기록 문장 (state가 바뀜, key가 None이면 턴 넘김)
    ↓
@@ -61,8 +63,8 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 `voice/recognizer.py`
 | 클래스 | 만들기 | `listen()` 반환 |
 |---|---|---|
-| `VoiceListener` | `VoiceListener(model_path, SPELLS, min_confidence=0.0, reject_unknown=False, device=None, timeout=None, on_status=None)` | 주문 key, 또는 `timeout`초 안에 주문이 인식되지 않으면 `None`. 듣는 중에 키보드로 주문을 치고 Enter를 눌러도 발동(비상 입력, Windows). 어떻게 입력됐는지는 `listener.last_source`(`"voice"` / `"keyboard"`). 지금 들어오는 소리 크기는 `listener.level`(0~1, 화면의 마이크 막대용) |
-| `KeyboardListener` | `KeyboardListener(SPELLS)` | 주문 key 또는 `None` |
+| `VoiceListener` | `VoiceListener(model_path, SPELLS, min_confidence=0.0, reject_unknown=False, device=None, timeout=None, on_status=None)` | 주문 key, 또는 `timeout`초 안에 주문이 인식되지 않으면 `None`. 듣는 중에 Esc를 누르거나 `menu`(`m`)를 치고 Enter면 `MENU`(`"menu"`, 전투 중 메뉴). 듣는 중에 키보드로 주문을 치고 Enter를 눌러도 발동(비상 입력, Windows). 어떻게 입력됐는지는 `listener.last_source`(`"voice"` / `"keyboard"`). 지금 들어오는 소리 크기는 `listener.level`(0~1, 화면의 마이크 막대용) |
+| `KeyboardListener` | `KeyboardListener(SPELLS)` | 주문 key 또는 `None`. `menu`(`m`, `메뉴`)를 치면 `MENU` (`listen(choices)`일 때는 아님) |
 
 `voice/autopilot.py` (자동 시연 `--auto`)
 | 클래스 | 만들기 | `listen()` 반환 |
@@ -121,7 +123,8 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `mission_screen(auto=False)` | → rich 렌더러블 | 시작 전 미션 안내: 목표, 4연전 표(경로, 몬스터, 특징, 처치 후 권한), 플레이 방법 4단계 |
 | `stage_intro_screen(stage, art="")` | → rich 렌더러블 | 스테이지 시작 카드: 큰 `STAGE n`, 진행도, `$ cd 경로`, 몬스터 이름과 그림, 특징. 4스테이지는 빨간 `WARNING: BOSS` |
 | `spell_list_screen(SPELLS)` | → rich 렌더러블 | 주문 목록 |
-| `gallery_screen(SPELLS, monster_words)` | → rich 렌더러블 | 도감 목록: 주문(1~8)과 몬스터(9~12, `monster_words`는 `{스테이지: "slime"}` 같은 입력 이름). 고른 것은 `main.py`의 `gallery_mode`가 실제 엔진과 연출로 보여 줌 (몬스터별 행동은 `GALLERY_MONSTER_SHOWS`) |
+| `gallery_screen(SPELLS, monster_words, back="시작 화면으로")` | → rich 렌더러블 | 도감 목록: 주문(1~8)과 몬스터(9~12, `monster_words`는 `{스테이지: "slime"}` 같은 입력 이름). 고른 것은 `main.py`의 `gallery_mode`가 실제 엔진과 연출로 보여 줌 (몬스터별 행동은 `GALLERY_MONSTER_SHOWS`). `back`은 Enter 안내 (전투 중 메뉴에서 열면 `"전투로 돌아가기"`). 하나를 본 뒤 `T`면 시작 화면으로 |
+| `pause_screen(state, total_stages)` | → rich 렌더러블 | 전투 중 메뉴(일시정지): 스테이지·몬스터 체력, 마법사 체력·마나, 키 안내(Enter 계속 / H / G / T / Q) |
 | `level_up_screen(state, before, cards, total_stages, next_target="", selected=None)` | → rich 렌더러블 | 스테이지를 깬 뒤 LEVEL UP 화면: 권한 상승, 능력치 이전 -> 지금, 보상 카드(`get_reward_cards`), 다음 목적지. `selected`(0부터)를 주면 고른 카드를 강조. 외칠 말은 `CARD_WORDS` (`"one"`, `"two"`, `"three"`) |
 | `result_screen(won, stats)` | → rich 렌더러블 | 결과 화면 (이겼는지 한 줄 이야기와 진행도 포함). `stats`: `seconds`, `turns`(내가 명령한 횟수), `spells`(Counter), `recognized`, `missed`, `stage`(예: `"3/4"`), `hp_left`(예: `"70/130"`), `rank`(`"S"`~`"C"`, `main.rank()`가 계산: 이기면 인식률·남은 체력으로 S/A/B, 지면 C) |
 | `test_banner(state, input_mode)` | → rich 렌더러블 | 테스트 모드 화면 맨 위에 붙는 노란 줄 |
@@ -172,7 +175,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `python -m ascii_art.intro` | 부팅 오프닝, 승리 엔딩, 패배 엔딩이 한 줄씩 찍힘 |
 | `python -m ui.screen` | 가짜 값으로 그린 전투 화면과 주문 8종·몬스터 공격 연출이 차례로 재생됨 |
 | `python -m ui.effects` | 연출마다 프레임 수와 중간 프레임, 마지막에 `[ OK ] 모든 연출 프레임 생성 정상` |
-| `python -m ui.menu` | 타이틀(등장 중·완성), 미션 안내, 스테이지 소개, 주문 목록, 결과(승리·패배), LEVEL UP 화면, TEST MODE 줄 |
+| `python -m ui.menu` | 타이틀(등장 중·완성), 미션 안내, 스테이지 소개, 주문 목록, 결과(승리·패배), LEVEL UP 화면, 전투 중 메뉴, TEST MODE 줄 |
 | `python -m ui.sound` | 효과음 이름이 하나씩 찍히며 소리가 차례로 남 (Windows) |
 | `python -m voice.recognizer` | 마이크에 "fireball"이라고 말하면 `인식 결과: fireball` |
 | `python -m voice.recognizer --devices` | 마이크 번호와 이름 목록 (`*`가 기본 마이크) |
