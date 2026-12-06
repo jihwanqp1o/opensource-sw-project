@@ -79,7 +79,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 
 | 함수 | 인자 → 반환 | 설명 |
 |---|---|---|
-| `monster.image_to_ascii(path, width=40)` | → `str` (여러 줄) | 이미지 → 아스키 아트 |
+| `monster.image_to_ascii(path, width=40)` | → `MonsterArt` (`str`처럼 쓰는 여러 줄 문자열) | 이미지 → 아스키 아트. 투명 여백을 잘라 내고 줄 길이를 맞춘다. `.colors`에 줄마다 글자별 원래 색(`"#rrggbb"`, 빈칸은 None)이 있어 화면이 그림 색으로 칠한다 |
 | `spell_text.spell_banner(text)` | → `str` (여러 줄) | 영어 글자 → 큰 아스키 글씨 (한글 불가) |
 | `intro.boot_lines()` | → `list[(str, float)]` | 부팅 오프닝 (한 줄, 그 줄 뒤에 기다릴 초). 글자에 rich 색 표시 가능. 화면에 찍는 건 main.py |
 | `intro.ending_lines(won)` | → `list[(str, float)]` | 엔딩 로그. 이기면 몬스터 제거와 "키보드 응답 확인", 지면 커널 패닉. 결과 화면 앞에 나옴 |
@@ -98,6 +98,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `route_line(stage, cleared=0)` | → rich `Text` | 진행도 줄 `GOAL [v] /home -> [>] /tmp -> [ ] /var/log -> [ ] /root BOSS`. `cleared`는 쓰러뜨린 수 (0이면 `stage - 1`, -1이면 아무것도 안 깸). 전투 화면 ENEMY 칸 맨 위, 타이틀·스테이지 소개·결과 화면에 쓰임 |
 | `STAGE_PATHS`, `TRAIT_HINTS` | `dict[int, str]` | 스테이지별 경로(`/home` 등)와 몬스터 특징 문구 |
 | `monster_art_lines()` | → 줄 수 | 지금 창에서 몬스터 그림에 쓸 수 있는 줄 수. `main.py`가 그림 크기를 정할 때 씀 |
+| `colored_art(art, style=None)` | → rich `Text` | 몬스터 그림을 원래 색으로 칠한 글자 (스테이지 소개 카드 등). 전투 화면도 `art_style`이 없으면 그림 원래 색으로 칠함 |
 
 `ui/effects.py` (주문·몬스터 연출. 화면을 그리지 않고 프레임 목록만 돌려줌)
 | 함수 | 인자 → 반환 | 설명 |
@@ -107,6 +108,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | `cast_frames(spell_key, log, source, SPELLS, before, after, width)` | → `list[Frame]` | 플레이어 차례 시작 카드: [1] 입력 → [2] 주문 인식 → [3] MP 사용이 하나씩 켜짐. `source`는 `"voice"` / `"keyboard"` / `"auto"` |
 | `enemy_frames(monster_name)` | → `list[Frame]` | 몬스터 차례 시작 카드 |
 | `result_frames(log, monster_name, before, after)` | → `list[Frame]` | 결과 카드: 체력·마나 게이지가 `before`에서 `after`로 조금씩 움직이고, 몬스터가 맞으면 그림 위에 데미지 숫자. `before`/`after`는 `{"monster_hp", "player_hp", "player_mp"}` |
+| `glitch(art, rng, amount=0.3)` | → 그림 (`MonsterArt`면 색 유지) | 오류 생물이 깨지는 모양: 줄 일부가 어긋나고 글자 일부가 16진수로 바뀜. 몬스터가 맞는 프레임과 드래곤 폭주 공격에 쓰임 |
 | `Frame` | `banner, style, art, art_style, hit, player_hit, hold, popup, popup_style, shown` | 프레임 하나. `hold`는 보여 줄 시간 배율 (기본 시간 = `EFFECT_DELAY / 6`초), `shown`은 이 프레임에서만 다르게 보여 줄 state 값 |
 
 주문을 새로 만들면 `effects.py`의 `SPELL_COLORS`와 `_SPELL_EFFECTS`에 연출 함수를 하나 추가합니다.
@@ -163,7 +165,7 @@ winner(state)                → "player"(마지막 스테이지 처치) / "mons
 | 명령 | 정상이면 보이는 것 |
 |---|---|
 | `python -m battle.engine` | 턴별 전투 기록과 `[... 확인] ... 정상` 줄들이 출력되고 오류 없이 끝남 |
-| `python -m ascii_art.monster` | 슬라임 모양 아스키 아트 |
+| `python -m ascii_art.monster` | 그림 색으로 칠한 슬라임 모양 아스키 아트 |
 | `python -m ascii_art.spell_text` | 큰 글씨 `FIREBALL` |
 | `python -m ascii_art.intro` | 부팅 오프닝, 승리 엔딩, 패배 엔딩이 한 줄씩 찍힘 |
 | `python -m ui.screen` | 가짜 값으로 그린 전투 화면과 주문 8종·몬스터 공격 연출이 차례로 재생됨 |
