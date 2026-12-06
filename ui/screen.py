@@ -1,4 +1,5 @@
 """Rich를 사용해 턴제 전투 화면을 그린다."""
+import re
 import sys
 import time
 
@@ -249,9 +250,12 @@ def _art_rows(monster_art, max_lines=None):
 
 
 def _append_art_line(text, line, colors, style=None):
-    """그림 한 줄을 text에 붙인다. style을 주면(연출) 그 색 하나로, 아니면 그림의 원래 색으로 글자마다 칠한다."""
+    """그림 한 줄을 text에 붙인다. style을 주면(연출) 그 색 하나로, 아니면 그림의 원래 색으로 글자마다 칠한다.
+    빈칸은 칠하지 않는다: 줄 길이를 공백으로 맞춰 두어서, 배경색 연출(번개 번쩍임 등)이 공백까지 칠하면 그림이 사각형으로 덮인다."""
     if style or not colors:
-        text.append(line, style=style or "bright_green")
+        style = style or "bright_green"
+        for run in re.findall(r" +|[^ ]+", line):
+            text.append(run, style=None if run[0] == " " else style)
         return
     start = 0
     for end in range(1, len(line) + 1):  # 같은 색이 이어지는 글자는 한 번에 붙인다

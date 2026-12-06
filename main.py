@@ -172,9 +172,9 @@ def fit_monster_art(path, budget=None, max_width=None):
         return len(art.strip("\n").splitlines()) or 1
 
     width = int(base * budget / height(image_to_ascii(path, base)))
-    width = max(20, min(width, max_width, 110))
+    width = max(10, min(width, max_width, 110))
     art = image_to_ascii(path, width)
-    while width > 20 and height(art) > budget:  # 반올림으로 한 줄 넘치면 조금씩 줄인다
+    while width > 10 and height(art) > budget:  # 반올림으로 한 줄 넘치면 조금씩 줄인다
         width -= 2
         art = image_to_ascii(path, width)
     return art
