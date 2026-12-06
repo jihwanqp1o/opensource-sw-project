@@ -31,8 +31,9 @@ WORK = ROOT / "build"
 GUIDE = Path(__file__).resolve().parent / "READ_ME.txt"
 
 # 실행 파일 이름 → main.py에 넘길 옵션. 발표 시연은 VoiceShell-demo.exe (몬스터 체력을 줄인 빠른 모드),
-# 마이크가 안 될 때의 백업은 VoiceShell-auto.exe (컴퓨터가 혼자 한 판을 플레이)
-LAUNCHERS = {f"{NAME}.exe": [], f"{NAME}-demo.exe": ["--demo"], f"{NAME}-auto.exe": ["--auto"]}
+# 마이크가 안 될 때의 백업은 VoiceShell-auto.exe (컴퓨터가 혼자 한 판을 플레이), 주문·몬스터 소개는 VoiceShell-gallery.exe (도감)
+LAUNCHERS = {f"{NAME}.exe": [], f"{NAME}-demo.exe": ["--demo"], f"{NAME}-auto.exe": ["--auto"],
+             f"{NAME}-gallery.exe": ["--gallery"]}
 # python.exe 사본이 폴더 맨 위에서 실행되려면 바로 옆에 있어야 하는 파일
 RUNTIME_FILES = ["python312.dll", "python3.dll", "vcruntime140.dll", "vcruntime140_1.dll"]
 # VoiceShell*.exe를 인자 없이 실행하면 게임을 시작한다. 그 밖의 실행(python -c 등)에는 아무 일도 하지 않는다

@@ -11,7 +11,7 @@ Python 설치 없이 실행할 수 있어요.
 
 - "Windows의 PC 보호" 경고가 뜨면 "추가 정보" → "실행"을 누르세요.
 - exe가 "애플리케이션 제어 정책"으로 막히면 zip을 쓰세요. zip은 python.org의 서명된 공식 Python으로 실행해서 막히지 않아요.
-- zip 안에는 `VoiceShell-demo.exe`(발표용 빠른 모드)과 `VoiceShell-auto.exe`(마이크 없이 컴퓨터가 혼자 플레이하는 자동 시연)도 들어 있어요.
+- zip 안에는 `VoiceShell-demo.exe`(발표용 빠른 모드), `VoiceShell-auto.exe`(마이크 없이 컴퓨터가 혼자 플레이하는 자동 시연), `VoiceShell-gallery.exe`(주문 연출과 몬스터를 하나씩 보는 도감)도 들어 있어요.
 - 모든 버전은 [Releases](https://github.com/jihwanqp1o/opensource-sw-project/releases)에 있어요.
 
 ## 📌 과제 개요
@@ -93,6 +93,7 @@ pip install -r requirements.txt
 | 플레이 모드 | `python main.py` | 실제 플레이 (마이크) | 창 최대화 → 오프닝(아무 키나 누르면 건너뜀) → 타이틀 → 미션 안내 → (스테이지 소개 → 전투) x4 → 엔딩 로그 → 결과 화면 |
 | 시연 모드 | `python main.py --demo` | **발표 시연** (마이크) | 플레이 모드와 같고, 몬스터 체력이 40%로 줄어 2분 안팎에 끝남. 타이틀 오른쪽 아래에 `DEMO` |
 | 자동 시연 | `python main.py --auto` | **시연 백업** (마이크 필요 없음) | 컴퓨터가 혼자 주문을 골라 외치며 한 판을 끝까지 플레이(주문 8종 연출을 거의 다 보여 줌). 몬스터 체력 30%로 2분 30초 안팎, 결과 화면 뒤 스스로 종료. `Ctrl+C`로 중단 |
+| 도감 | `python main.py --gallery` (타이틀에서 `G`도 됨) | **주문·몬스터 소개** (키보드) | 주문 8개(1~8)와 몬스터 4마리(9~12) 목록. 번호나 이름(`meteor`, `dragon`)을 치면 실제 전투 화면에서 그 주문 연출, 또는 몬스터 소개 카드와 특징 행동(메모리 누수, 빗나감, 되살아남, 폭주)을 보여 줌. `A`는 전부 차례로 자동 재생, Enter는 돌아가기 |
 | 테스트 모드 | `python main.py --test` | 개발 중 확인 (키보드) | 메뉴 없이 바로 전투, 맨 위에 노란 `TEST MODE` 줄 |
 
 `--keyboard`는 `--test`와 같은 뜻입니다. 마이크 없이 플레이 모드 흐름을 보고 싶으면 `$env:INPUT_MODE = "keyboard"`를 먼저 실행하세요. 음성 모델 폴더나 마이크가 없으면 게임이 꺼지지 않고 `[WARN]` 안내를 띄운 뒤 키보드 입력으로 이어집니다.
@@ -271,7 +272,7 @@ git branch -d feature/voice-input
 ```
 
 ### 자동 확인 (CI)
-PR을 올리면 GitHub Actions(CI)가 Windows와 Ubuntu에서 모듈 단독 실행과 게임 전체 실행(테스트 모드, 플레이 모드, `--demo`, `--auto`)을 자동으로 돌립니다. PR 화면 아래에 초록 체크가 뜨면 통과, 빨간 X면 **Details**를 눌러 어느 단계에서 실패했는지 확인하세요.
+PR을 올리면 GitHub Actions(CI)가 Windows와 Ubuntu에서 모듈 단독 실행과 게임 전체 실행(테스트 모드, 플레이 모드, `--demo`, `--auto`, `--gallery`)을 자동으로 돌립니다. PR 화면 아래에 초록 체크가 뜨면 통과, 빨간 X면 **Details**를 눌러 어느 단계에서 실패했는지 확인하세요.
 
 ### 배포 파일 만들기 (지환)
 `v0.1.0`처럼 버전 태그를 올리면 GitHub Actions가 휴대용 zip과 exe를 만들어 [Releases](https://github.com/jihwanqp1o/opensource-sw-project/releases)에 올립니다. 내 PC에서 직접 만들려면 아래처럼 하면 되고, 결과는 `dist/release/`에 생깁니다.

@@ -66,6 +66,7 @@ def title_screen(demo=False, auto=False, reveal=None):
     menu = Table.grid(padding=(0, 2))
     menu.add_row(Text("[Enter]", style="black on bright_green"), Text("시스템 복구 시작", style="white"))
     menu.add_row(Text("[H]", style="black on bright_green"), Text("주문 목록", style="white"))
+    menu.add_row(Text("[G]", style="black on bright_green"), Text("도감 (주문 연출과 몬스터 보기)", style="white"))
     menu.add_row(Text("[Q]", style="black on bright_green"), Text("종료", style="white"))
 
     goal = Text(justify="center")
@@ -177,6 +178,55 @@ def spell_list_screen(spells):
         )),
         Align.center(Text("[Enter] 돌아가기", style="bold bright_cyan")),
     ), "[bold bright_green] 주문 목록 | SPELL INDEX [/]")
+
+
+# 도감에서 몬스터를 고르면 보여 주는 특징 행동 (main.py의 gallery_monster가 이 순서대로 재현한다)
+GALLERY_MONSTER_SHOWS = {
+    1: "공격 + 메모리 누수로 체력 회복",
+    2: "공격 다음 턴에 빗나감 (버그)",
+    3: "쓰러졌다가 되살아남",
+    4: "체력 30% 아래 폭주 공격",
+}
+
+
+def gallery_screen(spells, monster_words):
+    """도감: 주문(1~8)과 오류 생물(9~12) 목록. 번호나 이름을 입력하면 main.py가 전투 화면에서 연출을 보여 준다.
+    monster_words: {스테이지: 입력할 영어 이름} (예: {1: "slime"})"""
+    spell_table = Table(box=box.ASCII, border_style="bright_cyan", header_style="bold bright_green",
+                        expand=True, padding=(0, 1))
+    spell_table.add_column("번호", justify="right", style="bold bright_white", no_wrap=True)
+    spell_table.add_column("주문", no_wrap=True)
+    spell_table.add_column("MP", justify="right", style="bold bright_yellow", no_wrap=True)
+    spell_table.add_column("효과", style="white")
+    spell_table.add_column("얻는 법", style="dim green", no_wrap=True)
+    for number, spell in enumerate(spells.values(), 1):
+        spell_table.add_row(str(number), Text(spell.display, style=f"bold {SPELL_COLORS.get(spell.key, GREEN)}"),
+                            str(spell.mana_cost), spell.desc, "처음부터" if spell.starter else "LEVEL UP")
+
+    monster_table = Table(box=box.ASCII, border_style="bright_red", header_style="bold bright_green",
+                          expand=True, padding=(0, 1))
+    monster_table.add_column("번호", justify="right", style="bold bright_white", no_wrap=True)
+    monster_table.add_column("이름", style="bright_cyan", no_wrap=True)
+    monster_table.add_column("오류 생물", style="bold white", no_wrap=True)
+    monster_table.add_column("보여 주는 것", style="yellow")
+    for stage, (name, _, _, _) in STAGES.items():
+        boss = " (BOSS)" if stage == len(STAGES) else ""
+        monster_table.add_row(str(len(spells) + stage), monster_words.get(stage, ""), name + boss,
+                              GALLERY_MONSTER_SHOWS.get(stage, ""))
+
+    keys = Table.grid(padding=(0, 2))
+    keys.add_row(Text("[번호/이름]", style="black on bright_green"), Text("하나 골라 보기 (예: 3, meteor, dragon)", style="white"))
+    keys.add_row(Text("[A]", style="black on bright_green"), Text("전부 차례로 자동 재생 (발표용)", style="white"))
+    keys.add_row(Text("[Enter]", style="black on bright_green"), Text("돌아가기", style="white"))
+    return _frame(Group(
+        Text(" 주문 SPELLS ", style="black on bright_cyan"),
+        spell_table,
+        Text(""),
+        Text(" 오류 생물 MONSTERS ", style="black on bright_red"),
+        monster_table,
+        Text(""),
+        Align.center(keys),
+    ), "[bold bright_green] 도감 | GALLERY [/]")
 
 
 # 랭크별 색과 한마디 (기준은 main.py의 RANKS)
