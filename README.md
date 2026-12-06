@@ -13,6 +13,7 @@ Python 설치 없이 실행할 수 있어요.
 - exe가 "애플리케이션 제어 정책"으로 막히면 zip을 쓰세요. zip은 python.org의 서명된 공식 Python으로 실행해서 막히지 않아요.
 - zip 안에는 `VoiceShell-demo.exe`(발표용 빠른 모드), `VoiceShell-auto.exe`(마이크 없이 컴퓨터가 혼자 플레이하는 자동 시연), `VoiceShell-gallery.exe`(주문 연출과 몬스터를 하나씩 보는 도감)도 들어 있어요.
 - 모든 버전은 [Releases](https://github.com/jihwanqp1o/opensource-sw-project/releases)에 있어요.
+- **발표 시연을 맡았다면** [docs/DEMO-GUIDE.md](docs/DEMO-GUIDE.md)를 보세요. 준비, 추천 시연 순서, 문제가 생길 때 하는 법이 있어요.
 
 ## 📌 과제 개요
 - **주제**: 오픈소스 SW를 활용한 응용 프로그램 개발
